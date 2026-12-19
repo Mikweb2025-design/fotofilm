@@ -86,6 +86,13 @@ class SynoClientTest extends TestCase {
 				]]]), 'status' => 200];
 			}
 			if ($api === 'SYNO.Foto.Thumbnail') {
+				if ((int)($query['id'] ?? 0) === 777 && ($query['size'] ?? '') === 'xl') {
+					return ['body' => '{"error":{"code":119}}', 'status' => 200];
+				}
+				if ((int)($query['id'] ?? 0) === 888) {
+					$heic = "\x00\x00\x00\x18ftypheic\x00\x00\x00\x00heic" . str_repeat("\x00", 2048);
+					return ['body' => $heic, 'status' => 200];
+				}
 				$jpeg = "\xFF\xD8\xFF\xE0" . str_repeat("\x00", 2048);
 				return ['body' => $jpeg, 'status' => 200];
 			}
@@ -110,8 +117,9 @@ class SynoClientTest extends TestCase {
 		$this->assertSame('100_1699', $items[0]['cache_key']);
 		$this->assertSame(2, $items[1]['id']);
 
-		$bytes = $client->thumbnailBytes(100, '100_1699', 'xl');
-		$this->assertSame("\xFF\xD8", substr($bytes, 0, 2));
+		$thumb = $client->thumbnailBytes(100, '100_1699', 'xl');
+		$this->assertSame('image/jpeg', $thumb['mime']);
+		$this->assertSame("\xFF\xD8", substr($thumb['data'], 0, 2));
 
 		// every authenticated call carried the session id from the single login
 		$logins = 0;
@@ -185,6 +193,24 @@ class SynoClientTest extends TestCase {
 		$this->assertSame('http://nas.example:5000/webapi', $mk(5000)->baseUrl());
 		$this->assertSame('https://nas.example:5001/webapi', $mk(5001)->baseUrl());
 		$this->assertSame('https://nas.example:443/webapi', $mk(443)->baseUrl());
+	}
+
+	public function testThumbnailFallsBackToSmallerSize(): void {
+		$seen = [];
+		$client = new SynoClient($this->httpStub(), 'nas.example', 5000, 'u', 'p',
+			$this->fakeTransport($seen));
+		$thumb = $client->thumbnailBytes(777, '777_1700', 'xl');
+		$this->assertSame('image/jpeg', $thumb['mime']);
+		$this->assertSame("\xFF\xD8", substr($thumb['data'], 0, 2));
+	}
+
+	public function testThumbnailHeicPayloadIsDetected(): void {
+		$seen = [];
+		$client = new SynoClient($this->httpStub(), 'nas.example', 5000, 'u', 'p',
+			$this->fakeTransport($seen));
+		$thumb = $client->thumbnailBytes(888, '888_1700', 'xl');
+		// invalid fake HEIC bytes cannot be converted anywhere -> passthrough mime
+		$this->assertSame('image/heic', $thumb['mime']);
 	}
 
 	public function testThumbnailRejectsBadCacheKey(): void {

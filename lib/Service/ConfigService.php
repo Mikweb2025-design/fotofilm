@@ -142,6 +142,63 @@ class ConfigService {
 		$this->config->deleteUserValue($uid, self::APP, 'syno_fail_at');
 	}
 
+	/**
+	 * Player preferences (film length, pace, zoom, fit, shuffle, music).
+	 * @return array{limit:int,seconds:float,zoom:bool,fit:string,shuffle:bool,music:string,music_path:string}
+	 */
+	public function getPlayerSettings(string $uid): array {
+		$get = fn (string $k, string $d) => (string)$this->config->getUserValue($uid, self::APP, $k, $d);
+		$fit = $get('ff_fit', 'contain');
+		$music = $get('ff_music', 'builtin');
+		return [
+			'limit' => max(6, min(150, (int)$get('ff_limit', '48'))),
+			'seconds' => max(1.0, min(15.0, (float)$get('ff_seconds', '3.5'))),
+			'zoom' => $get('ff_zoom', '0') === '1',
+			'fit' => in_array($fit, ['contain', 'cover'], true) ? $fit : 'contain',
+			'shuffle' => $get('ff_shuffle', '0') === '1',
+			'music' => in_array($music, ['none', 'builtin', 'custom'], true) ? $music : 'builtin',
+			'music_path' => trim($get('ff_music_path', '')),
+		];
+	}
+
+	/**
+	 * @param array<string,mixed> $in raw request values (all optional)
+	 * @return array{limit:int,seconds:float,zoom:bool,fit:string,shuffle:bool,music:string,music_path:string}
+	 */
+	public function savePlayerSettings(string $uid, array $in): array {
+		$cur = $this->getPlayerSettings($uid);
+		$out = $cur;
+		if (isset($in['limit'])) {
+			$out['limit'] = max(6, min(150, (int)$in['limit']));
+		}
+		if (isset($in['seconds'])) {
+			$out['seconds'] = max(1.0, min(15.0, (float)$in['seconds']));
+		}
+		if (isset($in['zoom'])) {
+			$out['zoom'] = filter_var($in['zoom'], FILTER_VALIDATE_BOOLEAN);
+		}
+		if (isset($in['fit']) && in_array($in['fit'], ['contain', 'cover'], true)) {
+			$out['fit'] = $in['fit'];
+		}
+		if (isset($in['shuffle'])) {
+			$out['shuffle'] = filter_var($in['shuffle'], FILTER_VALIDATE_BOOLEAN);
+		}
+		if (isset($in['music']) && in_array($in['music'], ['none', 'builtin', 'custom'], true)) {
+			$out['music'] = $in['music'];
+		}
+		if (isset($in['music_path'])) {
+			$out['music_path'] = trim((string)$in['music_path']);
+		}
+		$this->config->setUserValue($uid, self::APP, 'ff_limit', (string)$out['limit']);
+		$this->config->setUserValue($uid, self::APP, 'ff_seconds', (string)$out['seconds']);
+		$this->config->setUserValue($uid, self::APP, 'ff_zoom', $out['zoom'] ? '1' : '0');
+		$this->config->setUserValue($uid, self::APP, 'ff_fit', $out['fit']);
+		$this->config->setUserValue($uid, self::APP, 'ff_shuffle', $out['shuffle'] ? '1' : '0');
+		$this->config->setUserValue($uid, self::APP, 'ff_music', $out['music']);
+		$this->config->setUserValue($uid, self::APP, 'ff_music_path', $out['music_path']);
+		return $out;
+	}
+
 	public function getSid(string $uid): string {
 		return (string)$this->config->getUserValue($uid, self::APP, 'syno_sid', '');
 	}

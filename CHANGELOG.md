@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0 — 2026-12-19
+
+- **Whole-photo presentation**: photos are shown uncropped (`contain`) over a blurred ambient backdrop by default; the slow zoom is now an option, as is full-screen crop mode
+- **HEIC/AVIF thumbnails**: size fallback (xl → m → sm when a preview is missing) plus server-side HEIC/AVIF → JPEG conversion via Imagick, so HEIC photos no longer show as broken images
+- **Film music**: built-in generated ambient track, or your own audio file from Nextcloud Files (path in the player options); looped during playback with a volume-friendly level
+- **Player preferences** (saved per user): number of photos (12–150), seconds per photo, zoom on/off, fit mode, shuffle order
+- **Random/shuffle mode** for the film, and a **copyable share link** (`#album&year&limit&shuffle&autoplay`) that opens the same film for family members
+- 15 unit tests
+
 ## 1.0.4 — 2026-12-19
 
 - Settings are now **tested against DSM before saving**: a wrong password or unreachable host is rejected and the previously stored (working) password is kept — this is what caused the DSM autoblock incident

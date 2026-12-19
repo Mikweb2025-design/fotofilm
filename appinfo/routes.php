@@ -9,10 +9,14 @@ return [
 	'routes' => [
 		['name' => 'page#index', 'url' => '/', 'verb' => 'GET'],
 		['name' => 'page#demoImage', 'url' => '/demo/{n}', 'verb' => 'GET', 'requirements' => ['n' => '([1-9]|1[0-2])']],
+		['name' => 'page#music', 'url' => '/music', 'verb' => 'GET'],
 		['name' => 'api#status', 'url' => '/api/status', 'verb' => 'GET'],
 		['name' => 'api#settings', 'url' => '/api/settings', 'verb' => 'POST'],
 		['name' => 'api#albums', 'url' => '/api/albums', 'verb' => 'GET'],
 		['name' => 'api#film', 'url' => '/api/film', 'verb' => 'GET'],
 		['name' => 'api#thumb', 'url' => '/api/thumb/{id}', 'verb' => 'GET', 'requirements' => ['id' => '\d+']],
+		['name' => 'api#playerSettingsGet', 'url' => '/api/player-settings', 'verb' => 'GET'],
+		['name' => 'api#playerSettingsSet', 'url' => '/api/player-settings', 'verb' => 'POST'],
+		['name' => 'api#music', 'url' => '/api/music', 'verb' => 'GET'],
 	],
 ];

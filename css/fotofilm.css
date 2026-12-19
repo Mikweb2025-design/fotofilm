@@ -35,6 +35,13 @@
 .ff-slide { position: absolute; inset: 0; opacity: 0; transition: opacity .9s ease; display: flex; align-items: center; justify-content: center; }
 .ff-slide.on { opacity: 1; }
 .ff-slide img.photo { width: 100%; height: 100%; object-fit: cover; }
+.ff-slide img.fg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; z-index: 2; }
+.ff-slide img.bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(28px) brightness(.72); transform: scale(1.12); z-index: 1; }
+.ff-caption { z-index: 3; }
+.ff-controls2 { margin-top: 14px; align-items: end; }
+.ff-controls2 select, .ff-controls2 input[type="text"] { padding: 8px 10px; border-radius: 10px; min-width: 130px; }
+.ff-check { flex-direction: row !important; align-items: center; gap: 7px !important; font-size: 14px !important; padding-bottom: 9px; }
+.ff-check input { width: 18px; height: 18px; min-width: 0 !important; }
 .ff-slide.on img.zoomin { animation: ffKbIn 5s ease-out forwards; }
 .ff-slide.on img.zoomout { animation: ffKbOut 5s ease-out forwards; }
 @keyframes ffKbIn { from { transform: scale(1); } to { transform: scale(1.12) translate(-1.5%,1%); } }

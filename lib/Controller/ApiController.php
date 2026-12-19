@@ -17,6 +17,9 @@ use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\DataDisplayResponse;
 use OCP\AppFramework\Http\JSONResponse;
+use OCP\Files\File as NcFile;
+use OCP\Files\IRootFolder;
+use OCP\Files\NotFoundException;
 use OCP\Http\Client\IClientService;
 use OCP\ICacheFactory;
 use OCP\IConfig;
@@ -41,6 +44,7 @@ class ApiController extends Controller {
 		private IURLGenerator $urls,
 		private LoggerInterface $logger,
 		private ICacheFactory $cacheFactory,
+		private IRootFolder $rootFolder,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -201,7 +205,7 @@ class ApiController extends Controller {
 
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
-	public function film(int $album = 0, int $year = 0, int $limit = 48): JSONResponse {
+	public function film(int $album = 0, int $year = 0, int $limit = 48, int $shuffle = 0): JSONResponse {
 		$uid = $this->uid();
 		$limit = max(6, min(120, $limit));
 		if (!$this->cfg()->configured($uid)) {
@@ -233,10 +237,13 @@ class ApiController extends Controller {
 				}
 				$total = $client->timelineTotal($year > 0 ? $year : null) ?: count($items);
 				$picked = SlidesBuilder::sampleEven($items, $limit);
+				if ($shuffle === 1) {
+					shuffle($picked);
+				}
 				$built = SlidesBuilder::build($picked, function (array $it): string {
 					return $this->urls->linkToRoute('fotofilm.api.thumb',
 						['id' => $it['id'], 'ck' => $it['cache_key'], 'size' => 'xl']);
-				}, $total);
+				}, $total, $shuffle !== 1);
 				$this->clearLoginFailures($uid);
 				return new JSONResponse([
 					'mode' => 'real',
@@ -278,7 +285,7 @@ class ApiController extends Controller {
 			$built = SlidesBuilder::build($picked, function (array $it): string {
 				return $this->urls->linkToRoute('fotofilm.api.thumb',
 					['id' => $it['id'], 'ck' => $it['cache_key'], 'size' => 'xl']);
-			}, $total);
+			}, $total, $shuffle !== 1);
 			$this->clearLoginFailures($uid);
 			return new JSONResponse([
 				'mode' => 'real',
@@ -317,11 +324,11 @@ class ApiController extends Controller {
 		}
 		try {
 			$client = $this->client($uid);
-			$bytes = $client->thumbnailBytes($id, $ck, $size === 'm' ? 'm' : 'xl');
+			$thumb = $client->thumbnailBytes($id, $ck, $size === 'm' ? 'm' : 'xl');
 			$this->rememberSession($uid, $client);
 			$this->clearLoginFailures($uid);
-			$r = new DataDisplayResponse($bytes);
-			$r->addHeader('Content-Type', 'image/jpeg');
+			$r = new DataDisplayResponse($thumb['data']);
+			$r->addHeader('Content-Type', $thumb['mime']);
 			$r->addHeader('Cache-Control', 'private, max-age=86400');
 			return $r;
 		} catch (\Throwable $e) {
@@ -329,6 +336,56 @@ class ApiController extends Controller {
 			$this->logger->warning('FotoFilm: anteprima fallita', ['exception' => $e]);
 			return new JSONResponse(['error' => $this->short($e->getMessage())], Http::STATUS_BAD_GATEWAY);
 		}
+	}
+
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	public function playerSettingsGet(): JSONResponse {
+		$s = $this->cfg()->getPlayerSettings($this->uid());
+		$s['music_url'] = $this->urls->linkToRoute('fotofilm.page.music');
+		return new JSONResponse($s);
+	}
+
+	#[NoAdminRequired]
+	public function playerSettingsSet(): JSONResponse {
+		$in = [];
+		foreach (['limit', 'seconds', 'zoom', 'fit', 'shuffle', 'music', 'music_path'] as $k) {
+			$v = $this->request->getParam($k);
+			if ($v !== null) {
+				$in[$k] = $v;
+			}
+		}
+		$s = $this->cfg()->savePlayerSettings($this->uid(), $in);
+		$s['music_url'] = $this->urls->linkToRoute('fotofilm.page.music');
+		return new JSONResponse($s);
+	}
+
+	/** Stream a user-chosen audio file from their own Nextcloud files (film music). */
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	public function music(string $path = ''): DataDisplayResponse|JSONResponse {
+		$uid = $this->uid();
+		$path = trim(str_replace('\\', '/', $path), '/');
+		if ($path === '' || in_array('..', explode('/', $path), true)) {
+			return new JSONResponse(['error' => 'Percorso audio non valido'], Http::STATUS_BAD_REQUEST);
+		}
+		try {
+			$file = $this->rootFolder->getUserFolder($uid)->get($path);
+		} catch (NotFoundException) {
+			return new JSONResponse(['error' => 'File audio non trovato in Nextcloud: ' . $path], Http::STATUS_NOT_FOUND);
+		}
+		if (!$file instanceof NcFile) {
+			return new JSONResponse(['error' => 'Non è un file: ' . $path], Http::STATUS_BAD_REQUEST);
+		}
+		$mime = (string)$file->getMimeType();
+		$ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+		if (!str_starts_with($mime, 'audio/') && !in_array($ext, ['mp3', 'm4a', 'aac', 'ogg', 'wav', 'opus'], true)) {
+			return new JSONResponse(['error' => 'Non è un file audio: ' . $path], Http::STATUS_BAD_REQUEST);
+		}
+		$r = new DataDisplayResponse($file->getContent());
+		$r->addHeader('Content-Type', $mime !== '' && $mime !== 'application/octet-stream' ? $mime : 'audio/mpeg');
+		$r->addHeader('Cache-Control', 'private, max-age=3600');
+		return $r;
 	}
 
 	/** @return array<int,array{id:int,name:string,item_count:int,type:string}> */

@@ -50,6 +50,15 @@ class SlidesBuilderTest extends TestCase {
 		$this->assertContains('24 Dicembre 2026', $st['span']);
 	}
 
+	public function testBuildWithoutChaptersForShuffle(): void {
+		$mk = fn (string $d, int $id) => ['id' => $id, 'time' => (int)strtotime($d),
+			'filename' => 'IMG_' . $id . '.JPG', 'cache_key' => $id . '_1700'];
+		$items = [$mk('2026-01-08 10:00', 1), $mk('2026-03-02 09:00', 2)];
+		$built = SlidesBuilder::build($items, fn ($i) => '/t/' . $i['id'], 2, false);
+		$types = array_map(fn ($s) => $s['type'], $built['slides']);
+		$this->assertSame(['photo', 'photo', 'stats'], $types);
+	}
+
 	public function testBuildEmptyStillHasStatsCard(): void {
 		$built = SlidesBuilder::build([], fn ($i) => '', 0);
 		$this->assertSame(1, count($built['slides']));

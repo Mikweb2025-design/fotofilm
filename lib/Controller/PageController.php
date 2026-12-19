@@ -30,7 +30,20 @@ class PageController extends Controller {
 		}
 		return new TemplateResponse(Application::APP_ID, 'main', [
 			'requesttoken' => $token,
+			'musicurl' => \OCP\Server::get(\OCP\IURLGenerator::class)->linkToRoute('fotofilm.page.music'),
 		], TemplateResponse::RENDER_AS_USER);
+	}
+
+	/** Built-in film music (original generated ambient track). */
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	public function music(): DataDisplayResponse {
+		$file = __DIR__ . '/../../img/audio/film-music.mp3';
+		$body = is_file($file) ? (string)file_get_contents($file) : '';
+		$r = new DataDisplayResponse($body);
+		$r->addHeader('Content-Type', 'audio/mpeg');
+		$r->addHeader('Cache-Control', 'private, max-age=86400');
+		return $r;
 	}
 
 	/** Built-in demo artwork (used until a NAS is configured/reachable). */

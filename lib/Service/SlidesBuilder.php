@@ -41,7 +41,7 @@ class SlidesBuilder {
 	 * @param int $total total photos in the source album (for the stats card)
 	 * @return array{slides:array<int,array<string,mixed>>,stats:array<string,mixed>}
 	 */
-	public static function build(array $items, callable $urlFor, int $total): array {
+	public static function build(array $items, callable $urlFor, int $total, bool $withChapters = true): array {
 		$slides = [];
 		$months = [];
 		$days = [];
@@ -51,7 +51,7 @@ class SlidesBuilder {
 			$key = (int)$dt->format('Y') * 100 + (int)$dt->format('n');
 			$months[$dt->format('Y-m')] = ($months[$dt->format('Y-m')] ?? 0) + 1;
 			$days[$dt->format('Y-m-d')] = ($days[$dt->format('Y-m-d')] ?? 0) + 1;
-			if ($key !== $lastMonth) {
+			if ($withChapters && $key !== $lastMonth) {
 				$slides[] = ['type' => 'chapter',
 					'title' => self::MONTHS_IT[(int)$dt->format('n')] . ' ' . $dt->format('Y')];
 				$lastMonth = $key;

@@ -9,7 +9,7 @@ use OCP\Util;
 Util::addScript('fotofilm', 'fotofilm');
 Util::addStyle('fotofilm', 'fotofilm');
 ?>
-<div id="fotofilm-root" data-requesttoken="<?php p($_['requesttoken'] ?? ''); ?>">
+<div id="fotofilm-root" data-requesttoken="<?php p($_['requesttoken'] ?? ''); ?>" data-musicurl="<?php p($_['musicurl'] ?? ''); ?>">
 	<header class="ff-hero">
 		<div>
 			<h1>🎬 FotoFilm</h1>
@@ -30,6 +30,41 @@ Util::addStyle('fotofilm', 'fotofilm');
 			</label>
 			<button id="ff-play" class="primary ff-playbtn">▶ Guarda il film</button>
 			<button id="ff-settings-toggle" class="ff-ghostbtn">⚙️ Synology</button>
+		</div>
+
+		<div class="ff-row ff-controls2">
+			<label>Foto nel film
+				<select id="ff-limit">
+					<option value="12">12</option><option value="24">24</option>
+					<option value="48" selected>48</option><option value="96">96</option><option value="150">150</option>
+				</select>
+			</label>
+			<label>Secondi per foto
+				<select id="ff-seconds">
+					<option value="2">2</option><option value="3.5" selected>3,5</option>
+					<option value="5">5</option><option value="8">8</option>
+				</select>
+			</label>
+			<label>Adattamento
+				<select id="ff-fit">
+					<option value="contain" selected>Foto intera</option>
+					<option value="cover">Schermo pieno</option>
+				</select>
+			</label>
+			<label>Musica
+				<select id="ff-music">
+					<option value="builtin" selected>Integrata</option>
+					<option value="custom">Un mio file</option>
+					<option value="none">Nessuna</option>
+				</select>
+			</label>
+			<label id="ff-musicpath-wrap" hidden>File audio in Nextcloud
+				<input id="ff-music-path" type="text" placeholder="Music/brano.mp3">
+			</label>
+			<label class="ff-check"><input type="checkbox" id="ff-zoom"> Zoom lento</label>
+			<label class="ff-check"><input type="checkbox" id="ff-shuffle"> Ordine casuale</label>
+			<button type="button" id="ff-copy">🔗 Copia link film</button>
+			<span id="ff-psettings-msg" class="ff-hint"></span>
 		</div>
 
 		<form id="ff-settings" class="ff-settings" hidden>
@@ -55,6 +90,7 @@ Util::addStyle('fotofilm', 'fotofilm');
 	</section>
 
 	<div id="ff-player" class="ff-player" hidden>
+		<audio id="ff-audio" loop preload="none"></audio>
 		<div id="ff-bar"></div>
 		<div id="ff-stage"></div>
 		<div id="ff-ptitle"></div>

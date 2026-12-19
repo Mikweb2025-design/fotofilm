@@ -77,6 +77,33 @@ class ConfigServiceTest extends TestCase {
 		$this->assertTrue($badPort['error'] !== null);
 	}
 
+	public function testPlayerSettingsDefaultsAndClamping(): void {
+		$svc = new ConfigService(new ArrayConfig());
+		$d = $svc->getPlayerSettings('u');
+		$this->assertSame(48, $d['limit']);
+		$this->assertSame(3.5, $d['seconds']);
+		$this->assertSame(false, $d['zoom']);
+		$this->assertSame('contain', $d['fit']);
+		$this->assertSame(false, $d['shuffle']);
+		$this->assertSame('builtin', $d['music']);
+
+		$saved = $svc->savePlayerSettings('u', [
+			'limit' => 9999, 'seconds' => 99, 'zoom' => '1', 'fit' => 'cover',
+			'shuffle' => '1', 'music' => 'custom', 'music_path' => ' Music/x.mp3 ',
+		]);
+		$this->assertSame(150, $saved['limit']);
+		$this->assertSame(15.0, $saved['seconds']);
+		$this->assertSame(true, $saved['zoom']);
+		$this->assertSame('cover', $saved['fit']);
+		$this->assertSame(true, $saved['shuffle']);
+		$this->assertSame('custom', $saved['music']);
+		$this->assertSame('Music/x.mp3', $saved['music_path']);
+		// invalid enum inputs are ignored, previous values kept
+		$again = $svc->savePlayerSettings('u', ['fit' => 'weird', 'music' => 'loud']);
+		$this->assertSame('cover', $again['fit']);
+		$this->assertSame('custom', $again['music']);
+	}
+
 	public function testSettingsRoundTripAndDid(): void {
 		$svc = new ConfigService(new ArrayConfig());
 		$this->assertSame(null, $svc->save('u', 'https://nas.example:5001', 5000, 'Samuel', 'secret'));

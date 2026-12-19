@@ -205,11 +205,14 @@ class SynoClient {
 			if (($it['type'] ?? 'photo') === 'video' || $ck === '') {
 				continue;
 			}
+			$res = $it['additional']['resolution'] ?? [];
 			$out[] = [
 				'id' => (int)$it['id'],
 				'time' => (int)($it['time'] ?? 0),
 				'filename' => (string)($it['filename'] ?? ''),
 				'cache_key' => $ck,
+				'width' => (int)($res['width'] ?? 0),
+				'height' => (int)($res['height'] ?? 0),
 			];
 		}
 		return $out;
@@ -325,29 +328,102 @@ class SynoClient {
 		return $total;
 	}
 
-	/** Raw JPEG/PNG bytes of one thumbnail, proxied from the NAS. */
-	public function thumbnailBytes(int $id, string $cacheKey, string $size = 'xl'): string {
+	/**
+	 * Thumbnail bytes proxied from the NAS, with size fallback and
+	 * HEIC/AVIF conversion: tries the requested size, then smaller ones
+	 * (some libraries have items whose xl preview is missing/broken
+	 * while m/sm are ready). HEIC/AVIF payloads are converted to JPEG
+	 * when Imagick with HEIF support is available.
+	 *
+	 * @return array{data:string,mime:string}
+	 */
+	public function thumbnailBytes(int $id, string $cacheKey, string $size = 'xl'): array {
 		if (!preg_match('/^\d+_\d+$/', $cacheKey)) {
 			throw new \RuntimeException('cache_key non valido');
 		}
 		if (!in_array($size, ['sm', 'm', 'xl'], true)) {
 			$size = 'xl';
 		}
-		$r = $this->request('GET', $this->baseUrl() . '/entry.cgi', ['query' => [
-			'api' => 'SYNO.Foto.Thumbnail',
-			'method' => 'get',
-			'version' => 1,
-			'id' => $id,
-			'cache_key' => $cacheKey,
-			'type' => 'unit',
-			'size' => $size,
-			'_sid' => $this->login(),
-		]]);
-		$body = $r['body'];
-		$magic = substr($body, 0, 2);
-		if (strlen($body) < 512 || ($magic !== "\xFF\xD8" && substr($body, 0, 4) !== "\x89PNG")) {
-			throw new \RuntimeException('Anteprima non valida dal NAS (' . strlen($body) . ' byte)');
+		$order = [$size];
+		foreach (['xl', 'm', 'sm'] as $s) {
+			if ($s !== $size) {
+				$order[] = $s;
+			}
 		}
-		return $body;
+		$lastError = '';
+		foreach ($order as $trySize) {
+			try {
+				$r = $this->request('GET', $this->baseUrl() . '/entry.cgi', ['query' => [
+					'api' => 'SYNO.Foto.Thumbnail',
+					'method' => 'get',
+					'version' => 1,
+					'id' => $id,
+					'cache_key' => $cacheKey,
+					'type' => 'unit',
+					'size' => $trySize,
+					'_sid' => $this->login(),
+				]]);
+			} catch (\Throwable $e) {
+				$lastError = $e->getMessage();
+				continue;
+			}
+			$body = $r['body'];
+			$mime = self::detectImageMime($body);
+			if ($mime === null) {
+				$lastError = 'risposta non valida (' . strlen($body) . ' byte, size ' . $trySize . ')';
+				continue;
+			}
+			if ($mime === 'image/heic' || $mime === 'image/avif') {
+				$converted = self::convertToJpeg($body);
+				if ($converted !== null) {
+					return ['data' => $converted, 'mime' => 'image/jpeg'];
+				}
+			}
+			return ['data' => $body, 'mime' => $mime];
+		}
+		throw new \RuntimeException('Anteprima non disponibile dal NAS (' . $lastError . ')');
+	}
+
+	private static function detectImageMime(string $body): ?string {
+		if (strlen($body) < 512) {
+			return null;
+		}
+		if (substr($body, 0, 2) === "\xFF\xD8") {
+			return 'image/jpeg';
+		}
+		if (substr($body, 0, 4) === "\x89PNG") {
+			return 'image/png';
+		}
+		if (substr($body, 0, 6) === 'GIF87a' || substr($body, 0, 6) === 'GIF89a') {
+			return 'image/gif';
+		}
+		if (substr($body, 0, 4) === 'RIFF' && substr($body, 8, 4) === 'WEBP') {
+			return 'image/webp';
+		}
+		$brand = substr($body, 8, 4);
+		if (substr($body, 4, 4) === 'ftyp' && in_array($brand, ['heic', 'heix', 'heif', 'mif1', 'mif2', 'msf1'], true)) {
+			return 'image/heic';
+		}
+		if (substr($body, 4, 4) === 'ftyp' && in_array($brand, ['avif', 'avis'], true)) {
+			return 'image/avif';
+		}
+		return null;
+	}
+
+	private static function convertToJpeg(string $body): ?string {
+		if (!extension_loaded('imagick')) {
+			return null;
+		}
+		try {
+			$imagick = new \Imagick();
+			$imagick->readImageBlob($body);
+			$imagick->setImageFormat('jpeg');
+			$imagick->setImageCompressionQuality(88);
+			$out = $imagick->getImageBlob();
+			$imagick->clear();
+			return ($out !== false && $out !== '') ? $out : null;
+		} catch (\Throwable) {
+			return null;
+		}
 	}
 }

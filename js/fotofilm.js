@@ -7,6 +7,7 @@
 	var base = location.pathname.replace(/\/?$/, '/'); // /apps/fotofilm/ or /index.php/apps/fotofilm/
 	var $ = function (id) { return document.getElementById(id); };
 	var DUR = 3600;
+	var PSET = { limit: 48, seconds: 3.5, zoom: false, fit: 'contain', shuffle: false, music: 'builtin', music_path: '', music_url: '' };
 	var player = { slides: [], els: [], bars: [], cur: -1, timer: null, playing: true, open: false };
 
 	function api(path, options) {
@@ -105,6 +106,15 @@
 	});
 
 	/* ---------------- player ---------------- */
+	function imgFallback(im) {
+		im.onerror = function () {
+			if (im.dataset.fb) { return; }
+			im.dataset.fb = '1';
+			if (im.src.indexOf('size=xl') > -1) { im.src = im.src.replace('size=xl', 'size=m'); }
+			else if (im.src.indexOf('size=m') > -1) { im.src = im.src.replace('size=m', 'size=sm'); }
+		};
+	}
+
 	function buildPlayer(slides, title) {
 		var stage = $('ff-stage'), bar = $('ff-bar');
 		stage.innerHTML = ''; bar.innerHTML = '';
@@ -113,10 +123,24 @@
 			var d = document.createElement('div');
 			d.className = 'ff-slide';
 			if (s.type === 'photo') {
-				var im = document.createElement('img');
-				im.className = 'photo ' + (i % 2 ? 'zoomout' : 'zoomin');
-				im.src = s.img; im.alt = s.label || '';
-				d.appendChild(im);
+				var zoomCls = PSET.zoom ? (i % 2 ? ' zoomout' : ' zoomin') : '';
+				if (PSET.fit === 'contain') {
+					// whole photo, never cropped: blurred ambient backdrop + contain foreground
+					var bg = document.createElement('img');
+					bg.className = 'bg'; bg.src = s.img; bg.alt = '';
+					imgFallback(bg);
+					d.appendChild(bg);
+					var fg = document.createElement('img');
+					fg.className = 'fg' + zoomCls; fg.src = s.img; fg.alt = s.label || '';
+					imgFallback(fg);
+					d.appendChild(fg);
+				} else {
+					var im = document.createElement('img');
+					im.className = 'photo' + zoomCls;
+					im.src = s.img; im.alt = s.label || '';
+					imgFallback(im);
+					d.appendChild(im);
+				}
 				var c = document.createElement('div');
 				c.className = 'ff-caption';
 				c.innerHTML = '<div class="d"></div><div class="l"></div>';
@@ -192,8 +216,112 @@
 		player.open = false;
 		player.playing = true;
 		clearTimeout(player.timer);
+		var audio = $('ff-audio');
+		if (audio) { audio.pause(); }
 		$('ff-player').hidden = true;
 		if (document.fullscreenElement) { document.exitFullscreen(); }
+	}
+
+	/* ---------------- player settings + music ---------------- */
+	function applyPsetToControls() {
+		function setSel(id, val) {
+			var sel = $(id);
+			if (sel.querySelector('option[value="' + val + '"]')) { sel.value = String(val); }
+		}
+		setSel('ff-limit', PSET.limit);
+		setSel('ff-seconds', PSET.seconds);
+		setSel('ff-fit', PSET.fit);
+		setSel('ff-music', PSET.music);
+		$('ff-zoom').checked = !!PSET.zoom;
+		$('ff-shuffle').checked = !!PSET.shuffle;
+		$('ff-music-path').value = PSET.music_path || '';
+		$('ff-musicpath-wrap').hidden = PSET.music !== 'custom';
+		if (PSET.music_url) { root.dataset.musicurl = PSET.music_url; }
+		DUR = Math.round((parseFloat(PSET.seconds) || 3.5) * 1000);
+	}
+
+	function readControls() {
+		PSET.limit = parseInt($('ff-limit').value, 10) || 48;
+		PSET.seconds = parseFloat($('ff-seconds').value) || 3.5;
+		PSET.zoom = $('ff-zoom').checked;
+		PSET.fit = $('ff-fit').value;
+		PSET.shuffle = $('ff-shuffle').checked;
+		PSET.music = $('ff-music').value;
+		PSET.music_path = $('ff-music-path').value.trim();
+		DUR = Math.round(PSET.seconds * 1000);
+	}
+
+	function loadPlayerSettings() {
+		return api('api/player-settings').then(function (s) {
+			PSET = Object.assign(PSET, s);
+			applyPsetToControls();
+		}).catch(function () { /* defaults already in place */ });
+	}
+
+	function savePlayerSettings() {
+		readControls();
+		var msg = $('ff-psettings-msg');
+		var body = new URLSearchParams({
+			limit: PSET.limit, seconds: PSET.seconds, zoom: PSET.zoom ? 1 : 0,
+			fit: PSET.fit, shuffle: PSET.shuffle ? 1 : 0, music: PSET.music,
+			music_path: PSET.music_path, requesttoken: token
+		});
+		api('api/player-settings', { method: 'POST', body: body }).then(function (s) {
+			PSET = Object.assign(PSET, s);
+			applyPsetToControls();
+			msg.textContent = 'Opzioni salvate ✓';
+			if (player.open) { startMusic(); }
+		}).catch(function (e) { msg.textContent = '❌ ' + e.message; });
+	}
+
+	function startMusic() {
+		var audio = $('ff-audio');
+		if (!audio) { return; }
+		audio.pause();
+		if (PSET.music === 'none') { audio.removeAttribute('src'); audio.load(); return; }
+		var src = null;
+		if (PSET.music === 'custom' && PSET.music_path) {
+			src = base + 'api/music?path=' + encodeURIComponent(PSET.music_path);
+		} else if (PSET.music === 'builtin') {
+			src = PSET.music_url || root.dataset.musicurl || '';
+		}
+		if (!src) { return; }
+		audio.src = src;
+		audio.volume = 0.55;
+		var p = audio.play();
+		if (p) { p.catch(function () {}); }
+	}
+
+	['ff-limit', 'ff-seconds', 'ff-fit', 'ff-zoom', 'ff-shuffle'].forEach(function (id) {
+		$(id).addEventListener('change', savePlayerSettings);
+	});
+	$('ff-music').addEventListener('change', function () {
+		$('ff-musicpath-wrap').hidden = this.value !== 'custom';
+		savePlayerSettings();
+	});
+	$('ff-music-path').addEventListener('change', savePlayerSettings);
+
+	$('ff-copy').addEventListener('click', function () {
+		var u = new URL(location.href);
+		u.hash = 'album=' + $('ff-album').value + '&year=' + $('ff-year').value
+			+ '&limit=' + $('ff-limit').value + '&shuffle=' + ($('ff-shuffle').checked ? 1 : 0) + '&autoplay=1';
+		var msg = $('ff-psettings-msg');
+		function done(txt) { msg.textContent = txt; }
+		if (navigator.clipboard && navigator.clipboard.writeText) {
+			navigator.clipboard.writeText(u.toString()).then(function () { done('Link del film copiato ✓'); },
+				function () { done('Link: ' + u.toString()); });
+		} else { done('Link: ' + u.toString()); }
+	});
+
+	function applyHash() {
+		if (!location.hash || location.hash.length < 2) { return; }
+		var h = new URLSearchParams(location.hash.slice(1));
+		var album = h.get('album'), year = h.get('year');
+		if (album !== null && $('ff-album').querySelector('option[value="' + album + '"]')) { $('ff-album').value = album; }
+		if (year !== null && $('ff-year').querySelector('option[value="' + year + '"]')) { $('ff-year').value = year; }
+		if (h.get('limit') && $('ff-limit').querySelector('option[value="' + h.get('limit') + '"]')) { $('ff-limit').value = h.get('limit'); }
+		if (h.get('shuffle') === '1') { $('ff-shuffle').checked = true; }
+		if (h.get('autoplay') === '1') { setTimeout(function () { $('ff-play').click(); }, 400); }
 	}
 
 	$('ff-exit').addEventListener('click', function (e) { e.stopPropagation(); closePlayer(); });
@@ -225,6 +353,7 @@
 			var fig = document.createElement('figure');
 			var im = document.createElement('img');
 			im.loading = 'lazy'; im.src = p.thumb; im.alt = p.label || '';
+			imgFallback(im);
 			var cap = document.createElement('figcaption');
 			cap.textContent = (p.date || '') + ' · ' + (p.label || '');
 			fig.appendChild(im); fig.appendChild(cap);
@@ -242,8 +371,11 @@
 	$('ff-play').addEventListener('click', function () {
 		var btn = this;
 		btn.disabled = true;
+		readControls();
 		var q = 'api/film?album=' + encodeURIComponent($('ff-album').value)
-			+ '&year=' + encodeURIComponent($('ff-year').value) + '&limit=48';
+			+ '&year=' + encodeURIComponent($('ff-year').value)
+			+ '&limit=' + encodeURIComponent(PSET.limit)
+			+ '&shuffle=' + (PSET.shuffle ? 1 : 0);
 		api(q).then(function (r) {
 			renderGrid(r.photos, r.title);
 			buildPlayer(r.slides || [], r.title || 'FotoFilm');
@@ -254,6 +386,7 @@
 			$('ff-player').hidden = false;
 			var el = $('ff-player');
 			if (el.requestFullscreen) { el.requestFullscreen().catch(function () {}); }
+			startMusic();
 			show(0);
 		}).catch(function (e) {
 			banner('Film non creato: ' + e.message);
@@ -261,5 +394,7 @@
 	});
 
 	fillYears();
-	loadStatus().then(loadAlbums);
+	loadPlayerSettings().then(function () { return loadStatus(); })
+		.then(function () { return loadAlbums(); })
+		.then(function () { applyHash(); });
 })();
