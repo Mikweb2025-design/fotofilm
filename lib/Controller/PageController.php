@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+/**
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\FotoFilm\Controller;
+
+use OCA\FotoFilm\AppInfo\Application;
+use OCP\AppFramework\Controller;
+use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
+use OCP\AppFramework\Http\DataDisplayResponse;
+use OCP\AppFramework\Http\TemplateResponse;
+use OCP\IRequest;
+
+class PageController extends Controller {
+	public function __construct(IRequest $request) {
+		parent::__construct(Application::APP_ID, $request);
+	}
+
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	public function index(): TemplateResponse {
+		$token = '';
+		try {
+			$token = \OCP\Server::get(\OC\Security\CSRF\CsrfTokenManager::class)->getToken()->getEncryptedValue();
+		} catch (\Throwable) {
+		}
+		return new TemplateResponse(Application::APP_ID, 'main', [
+			'requesttoken' => $token,
+		], TemplateResponse::RENDER_AS_USER);
+	}
+
+	/** Built-in demo artwork (used until a NAS is configured/reachable). */
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	public function demoImage(int $n): DataDisplayResponse {
+		$file = __DIR__ . '/../../img/demo/demo_' . sprintf('%02d', $n) . '.jpg';
+		$body = is_file($file) ? (string)file_get_contents($file) : '';
+		$r = new DataDisplayResponse($body);
+		$r->addHeader('Content-Type', 'image/jpeg');
+		$r->addHeader('Cache-Control', 'private, max-age=86400');
+		return $r;
+	}
+}

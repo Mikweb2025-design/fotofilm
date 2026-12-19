@@ -1,0 +1,92 @@
+<?php
+
+declare(strict_types=1);
+/**
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\FotoFilm\Service;
+
+use OCP\IConfig;
+
+/**
+ * Per-user Synology connection settings (host, port, user, password).
+ * Stored as Nextcloud user values under the fotofilm app key.
+ */
+class ConfigService {
+	public const APP = 'fotofilm';
+
+	public function __construct(private IConfig $config) {
+	}
+
+	/** @return array{host:string,port:int,user:string,pass:string} */
+	public function get(string $uid): array {
+		return [
+			'host' => trim((string)$this->config->getUserValue($uid, self::APP, 'syno_host', '')),
+			'port' => (int)$this->config->getUserValue($uid, self::APP, 'syno_port', '5000'),
+			'user' => trim((string)$this->config->getUserValue($uid, self::APP, 'syno_user', '')),
+			'pass' => (string)$this->config->getUserValue($uid, self::APP, 'syno_pass', ''),
+		];
+	}
+
+	public function configured(string $uid): bool {
+		$c = $this->get($uid);
+		return $c['host'] !== '' && $c['user'] !== '';
+	}
+
+	/**
+	 * Save settings. An empty password keeps the previously stored one
+	 * (the settings form never shows the stored password back).
+	 *
+	 * @return string|null validation error message, or null on success
+	 */
+	public function save(string $uid, string $host, int $port, string $user, string $pass): ?string {
+		$host = trim($host);
+		$user = trim($user);
+		if ($host === '' || preg_match('/\s/', $host)) {
+			return 'Indirizzo NAS non valido (nessuno spazio, es. 192.168.1.88 oppure nome.quickconnect.to).';
+		}
+		// Accept "https://host:5001" style input: keep host[:port] part only.
+		if (preg_match('#^https?://#i', $host)) {
+			$parts = parse_url($host);
+			if ($parts === false || empty($parts['host'])) {
+				return 'URL del NAS non valido.';
+			}
+			$host = $parts['host'];
+			if (!empty($parts['port'])) {
+				$port = (int)$parts['port'];
+			}
+			if (($parts['scheme'] ?? '') === 'https' && (int)$this->config->getUserValue($uid, self::APP, 'syno_port', '0') === 0) {
+				$port = $port === 5000 ? 5001 : $port;
+			}
+		} else {
+			$host = rtrim($host, '/');
+		}
+		if ($port < 1 || $port > 65535) {
+			return 'Porta non valida (1–65535).';
+		}
+		if ($user === '') {
+			return 'Utente DSM obbligatorio.';
+		}
+		$this->config->setUserValue($uid, self::APP, 'syno_host', $host);
+		$this->config->setUserValue($uid, self::APP, 'syno_port', (string)$port);
+		$this->config->setUserValue($uid, self::APP, 'syno_user', $user);
+		if ($pass !== '') {
+			$this->config->setUserValue($uid, self::APP, 'syno_pass', $pass);
+		}
+		$this->config->deleteUserValue($uid, self::APP, 'syno_sid');
+		return null;
+	}
+
+	public function getSid(string $uid): string {
+		return (string)$this->config->getUserValue($uid, self::APP, 'syno_sid', '');
+	}
+
+	public function setSid(string $uid, string $sid): void {
+		$this->config->setUserValue($uid, self::APP, 'syno_sid', $sid);
+	}
+
+	public function clearSid(string $uid): void {
+		$this->config->deleteUserValue($uid, self::APP, 'syno_sid');
+	}
+}

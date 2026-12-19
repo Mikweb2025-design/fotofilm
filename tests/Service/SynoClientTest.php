@@ -1,0 +1,129 @@
+<?php
+
+declare(strict_types=1);
+/**
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\FotoFilm\Tests\Service;
+
+use OCA\FotoFilm\Service\SynoClient;
+use OCA\FotoFilm\Tests\TestCase;
+use OCP\Http\Client\IClient;
+use OCP\Http\Client\IClientService;
+
+class SynoClientTest extends TestCase {
+	private function httpStub(): IClientService {
+		return new class implements IClientService {
+			public function newClient(): IClient {
+				throw new \RuntimeException('transport must be used in tests');
+			}
+		};
+	}
+
+	/** Fake Synology transport recording every request. */
+	private function fakeTransport(array &$seen, bool $failLogin = false): callable {
+		return function (string $method, string $url, array $options) use (&$seen, $failLogin) {
+			$seen[] = ['method' => $method, 'url' => $url, 'options' => $options];
+			if (str_contains($url, 'query.cgi')) {
+				return ['body' => json_encode(['success' => true, 'data' => [
+					'SYNO.API.Auth' => ['maxVersion' => 7],
+					'SYNO.Foto.Browse.Album' => ['maxVersion' => 1],
+					'SYNO.Foto.Browse.Item' => ['maxVersion' => 1],
+					'SYNO.Foto.Thumbnail' => ['maxVersion' => 1],
+				]]), 'status' => 200];
+			}
+			$form = $options['form_params'] ?? [];
+			$query = $options['query'] ?? [];
+			$api = $form['api'] ?? $query['api'] ?? '';
+			if ($api === 'SYNO.API.Auth') {
+				if ($failLogin) {
+					return ['body' => json_encode(['success' => false, 'error' => ['code' => 403]]), 'status' => 200];
+				}
+				return ['body' => json_encode(['success' => true, 'data' => ['sid' => 'SID-TEST-1']]), 'status' => 200];
+			}
+			if ($api === 'SYNO.Foto.Browse.Album') {
+				return ['body' => json_encode(['success' => true, 'data' => ['list' => [
+					['id' => 19, 'name' => 'Viaggi', 'item_count' => 3, 'type' => 'normal'],
+				]]]), 'status' => 200];
+			}
+			if ($api === 'SYNO.Foto.Browse.Item') {
+				return ['body' => json_encode(['success' => true, 'data' => ['list' => [
+					['id' => 2, 'filename' => 'b.JPG', 'time' => 1767225600, 'type' => 'photo',
+						'additional' => ['thumbnail' => ['cache_key' => '200_1700']]],
+					['id' => 1, 'filename' => 'a.JPG', 'time' => 1767139200, 'type' => 'live',
+						'additional' => ['thumbnail' => ['cache_key' => '100_1699']]],
+					['id' => 3, 'filename' => 'clip.mp4', 'time' => 1767225600, 'type' => 'video',
+						'additional' => ['thumbnail' => ['cache_key' => '300_1701']]],
+					['id' => 4, 'filename' => 'broken.JPG', 'time' => 1767225600, 'type' => 'photo',
+						'additional' => ['thumbnail' => []]],
+				]]]), 'status' => 200];
+			}
+			if ($api === 'SYNO.Foto.Thumbnail') {
+				$jpeg = "\xFF\xD8\xFF\xE0" . str_repeat("\x00", 2048);
+				return ['body' => $jpeg, 'status' => 200];
+			}
+			return ['body' => '{}', 'status' => 404];
+		};
+	}
+
+	public function testAlbumsItemsAndThumbnailFlow(): void {
+		$seen = [];
+		$client = new SynoClient($this->httpStub(), '192.168.1.88', 5000, 'Samuel', 'secret',
+			$this->fakeTransport($seen));
+
+		$albums = $client->albums();
+		$this->assertSame(1, count($albums));
+		$this->assertSame('Viaggi', $albums[0]['name']);
+		$this->assertSame(19, $albums[0]['id']);
+
+		$items = $client->albumItems(19);
+		// video and cache_key-less items skipped; chronological order enforced
+		$this->assertSame(2, count($items));
+		$this->assertSame(1, $items[0]['id']);
+		$this->assertSame('100_1699', $items[0]['cache_key']);
+		$this->assertSame(2, $items[1]['id']);
+
+		$bytes = $client->thumbnailBytes(100, '100_1699', 'xl');
+		$this->assertSame("\xFF\xD8", substr($bytes, 0, 2));
+
+		// every authenticated call carried the session id from the single login
+		$logins = 0;
+		foreach ($seen as $r) {
+			$form = $r['options']['form_params'] ?? [];
+			$query = $r['options']['query'] ?? [];
+			$api = $form['api'] ?? $query['api'] ?? '';
+			if ($api === 'SYNO.API.Auth') {
+				$logins++;
+			}
+			if (str_starts_with($api, 'SYNO.Foto.')) {
+				$this->assertSame('SID-TEST-1', $form['_sid'] ?? $query['_sid'] ?? null);
+			}
+		}
+		$this->assertSame(1, $logins);
+	}
+
+	public function testLoginFailureExplains2fa(): void {
+		$seen = [];
+		$client = new SynoClient($this->httpStub(), 'nas.example', 5001, 'u', 'p',
+			$this->fakeTransport($seen, true));
+		try {
+			$client->albums();
+			$this->fail('expected RuntimeException');
+		} catch (\RuntimeException $e) {
+			$this->assertContains('2FA', $e->getMessage());
+		}
+	}
+
+	public function testThumbnailRejectsBadCacheKey(): void {
+		$seen = [];
+		$client = new SynoClient($this->httpStub(), 'nas.example', 5001, 'u', 'p',
+			$this->fakeTransport($seen));
+		try {
+			$client->thumbnailBytes(1, '../../etc/passwd', 'xl');
+			$this->fail('expected RuntimeException');
+		} catch (\RuntimeException $e) {
+			$this->assertContains('cache_key', $e->getMessage());
+		}
+	}
+}
