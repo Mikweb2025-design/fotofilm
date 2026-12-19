@@ -60,6 +60,23 @@ class ConfigServiceTest extends TestCase {
 		$this->assertSame(0, $svc->loginBackoffSeconds('u'));
 	}
 
+	public function testValidatedValuesNormalizesWithoutWriting(): void {
+		$cfg = new ArrayConfig();
+		$svc = new ConfigService($cfg);
+		$v = $svc->validatedValues('u', 'https://nas.example:5001', 5000, ' Samuel ');
+		$this->assertSame(null, $v['error']);
+		$this->assertSame('nas.example', $v['host']);
+		$this->assertSame(5001, $v['port']);
+		$this->assertSame('Samuel', $v['user']);
+		// nothing was written by validation alone
+		$this->assertSame('', $svc->get('u')['host']);
+
+		$bad = $svc->validatedValues('u', 'nas example', 5000, 'Samuel');
+		$this->assertTrue($bad['error'] !== null);
+		$badPort = $svc->validatedValues('u', 'nas.example', 70000, 'Samuel');
+		$this->assertTrue($badPort['error'] !== null);
+	}
+
 	public function testSettingsRoundTripAndDid(): void {
 		$svc = new ConfigService(new ArrayConfig());
 		$this->assertSame(null, $svc->save('u', 'https://nas.example:5001', 5000, 'Samuel', 'secret'));

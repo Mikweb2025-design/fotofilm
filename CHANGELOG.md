@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.4 — 2026-12-19
+
+- Settings are now **tested against DSM before saving**: a wrong password or unreachable host is rejected and the previously stored (working) password is kept — this is what caused the DSM autoblock incident
+- Timeline item lists are cached locally for one hour per user/year, so replaying a year film on huge libraries is instant after the first generation
+
 ## 1.0.3 — 2026-12-19
 
 - **Anti-autoblock backoff**: after a failed DSM login FotoFilm pauses retries (30s, then 5min from the third strike) and says so in the UI, instead of hammering DSM on every page load until DSM autoblocks the source IP (error 407)

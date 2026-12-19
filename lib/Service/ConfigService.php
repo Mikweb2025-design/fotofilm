@@ -43,22 +43,24 @@ class ConfigService {
 	}
 
 	/**
-	 * Save settings. An empty password keeps the previously stored one
-	 * (the settings form never shows the stored password back).
+	 * Normalize + validate candidate settings WITHOUT writing anything.
+	 * The controller tests these against DSM first, so a typo'd password
+	 * can never overwrite a working stored one.
 	 *
-	 * @return string|null validation error message, or null on success
+	 * @return array{error:?string,host:string,port:int,user:string}
 	 */
-	public function save(string $uid, string $host, int $port, string $user, string $pass): ?string {
+	public function validatedValues(string $uid, string $host, int $port, string $user): array {
 		$host = trim($host);
 		$user = trim($user);
+		$fail = fn (string $e) => ['error' => $e, 'host' => $host, 'port' => $port, 'user' => $user];
 		if ($host === '' || preg_match('/\s/', $host)) {
-			return 'Indirizzo NAS non valido (nessuno spazio, es. 192.168.1.88 oppure nome.quickconnect.to).';
+			return $fail('Indirizzo NAS non valido (nessuno spazio, es. 192.168.1.88 oppure nome.quickconnect.to).');
 		}
 		// Accept "https://host:5001" style input: keep host[:port] part only.
 		if (preg_match('#^https?://#i', $host)) {
 			$parts = parse_url($host);
 			if ($parts === false || empty($parts['host'])) {
-				return 'URL del NAS non valido.';
+				return $fail('URL del NAS non valido.');
 			}
 			$host = $parts['host'];
 			if (!empty($parts['port'])) {
@@ -71,11 +73,28 @@ class ConfigService {
 			$host = rtrim($host, '/');
 		}
 		if ($port < 1 || $port > 65535) {
-			return 'Porta non valida (1–65535).';
+			return $fail('Porta non valida (1–65535).');
 		}
 		if ($user === '') {
-			return 'Utente DSM obbligatorio.';
+			return $fail('Utente DSM obbligatorio.');
 		}
+		return ['error' => null, 'host' => $host, 'port' => $port, 'user' => $user];
+	}
+
+	/**
+	 * Save settings. An empty password keeps the previously stored one
+	 * (the settings form never shows the stored password back).
+	 *
+	 * @return string|null validation error message, or null on success
+	 */
+	public function save(string $uid, string $host, int $port, string $user, string $pass): ?string {
+		$v = $this->validatedValues($uid, $host, $port, $user);
+		if ($v['error'] !== null) {
+			return $v['error'];
+		}
+		$host = $v['host'];
+		$port = $v['port'];
+		$user = $v['user'];
 		$this->config->setUserValue($uid, self::APP, 'syno_host', $host);
 		$this->config->setUserValue($uid, self::APP, 'syno_port', (string)$port);
 		$this->config->setUserValue($uid, self::APP, 'syno_user', $user);

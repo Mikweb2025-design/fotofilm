@@ -18,6 +18,7 @@ use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\DataDisplayResponse;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\Http\Client\IClientService;
+use OCP\ICacheFactory;
 use OCP\IConfig;
 use OCP\IRequest;
 use OCP\IURLGenerator;
@@ -39,6 +40,7 @@ class ApiController extends Controller {
 		private IClientService $http,
 		private IURLGenerator $urls,
 		private LoggerInterface $logger,
+		private ICacheFactory $cacheFactory,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -133,10 +135,38 @@ class ApiController extends Controller {
 	#[NoAdminRequired]
 	public function settings(string $host = '', int $port = 5000, string $user = '', #[SensitiveParameter] string $pass = ''): JSONResponse {
 		$uid = $this->uid();
-		$err = $this->cfg()->save($uid, $host, $port, $user, $pass);
+		$cfg = $this->cfg();
+		$v = $cfg->validatedValues($uid, $host, $port, $user);
+		if ($v['error'] !== null) {
+			return new JSONResponse(['error' => $v['error']], Http::STATUS_BAD_REQUEST);
+		}
+		// Test the candidate connection BEFORE saving anything: a typo'd
+		// password must never overwrite a previously working one (that is
+		// how DSM autoblock incidents start).
+		$old = $cfg->get($uid);
+		$candidatePass = $pass !== '' ? $pass : $old['pass'];
+		$sameEndpoint = $v['host'] === $old['host'] && $v['port'] === $old['port'] && $v['user'] === $old['user'];
+		// A changed password must be proven with a FRESH login: reusing the
+		// cached DSM session would let a wrong password pass the test.
+		$reuseSession = $sameEndpoint && $pass === '';
+		$test = new SynoClient($this->http, $v['host'], $v['port'], $v['user'], $candidatePass, null,
+			$reuseSession ? $cfg->getSid($uid) : null,
+			$reuseSession ? $cfg->getDid($uid) : null);
+		try {
+			$test->albums();
+		} catch (\Throwable $e) {
+			$this->noteLoginFailure($uid, $e);
+			$this->logger->warning('FotoFilm: impostazioni non salvate, test DSM fallito', ['exception' => $e]);
+			return new JSONResponse(['error' => 'Impostazioni NON salvate: ' . $this->short($e->getMessage())
+				. ' — controlla indirizzo e password DSM. La password salvata prima resta quella precedente.'],
+				Http::STATUS_BAD_REQUEST);
+		}
+		$err = $cfg->save($uid, $v['host'], $v['port'], $v['user'], $pass);
 		if ($err !== null) {
 			return new JSONResponse(['error' => $err], Http::STATUS_BAD_REQUEST);
 		}
+		$this->rememberSession($uid, $test);
+		$this->clearLoginFailures($uid);
 		return $this->status();
 	}
 
@@ -186,8 +216,16 @@ class ApiController extends Controller {
 		try {
 			$client = $this->client($uid);
 			if ($album === 0) {
-				// Timeline: whole library from the folder tree (no hand-made albums needed)
-				$items = $client->timelineItems(1500, $year > 0 ? $year : null);
+				// Timeline: whole library from the folder tree (no hand-made albums needed).
+				// Walking the tree over a tunnel takes seconds on big libraries, so the
+				// collected item list is cached locally for an hour (per user + year).
+				$cache = $this->cacheFactory->createLocal('fotofilm_timeline');
+				$cacheKey = $uid . '_' . ($year > 0 ? $year : 0);
+				$items = $cache->get($cacheKey);
+				if (!is_array($items)) {
+					$items = $client->timelineItems(1500, $year > 0 ? $year : null);
+					$cache->set($cacheKey, $items, 3600);
+				}
 				$this->rememberSession($uid, $client);
 				if ($year > 0) {
 					$items = array_values(array_filter($items,
