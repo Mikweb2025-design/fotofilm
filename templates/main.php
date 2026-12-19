@@ -55,15 +55,18 @@ Util::addStyle('fotofilm', 'fotofilm');
 				<select id="ff-music">
 					<option value="builtin" selected>Integrata</option>
 					<option value="custom">Un mio file</option>
+					<option value="folder">Cartella (playlist)</option>
 					<option value="none">Nessuna</option>
 				</select>
 			</label>
-			<label id="ff-musicpath-wrap" hidden>File audio in Nextcloud
-				<input id="ff-music-path" type="text" placeholder="Music/brano.mp3">
+			<label id="ff-musicpath-wrap" hidden><span id="ff-musicpath-label">File audio in Nextcloud</span>
+				<input id="ff-music-path" type="text" list="ff-music-files" placeholder="Music/brano.mp3">
+				<datalist id="ff-music-files"></datalist>
 			</label>
 			<label class="ff-check"><input type="checkbox" id="ff-zoom"> Zoom lento</label>
 			<label class="ff-check"><input type="checkbox" id="ff-shuffle"> Ordine casuale</label>
 			<button type="button" id="ff-copy">🔗 Copia link film</button>
+			<button type="button" id="ff-togrid">⬇ Vedi le foto</button>
 			<span id="ff-psettings-msg" class="ff-hint"></span>
 		</div>
 
@@ -86,7 +89,8 @@ Util::addStyle('fotofilm', 'fotofilm');
 
 	<section id="ff-gridwrap">
 		<h2 id="ff-gridtitle">Le foto del film</h2>
-		<div id="ff-grid" class="ff-grid"><p class="ff-hint">Premi “Guarda il film”: qui compariranno le foto dell'album scelto.</p></div>
+		<div id="ff-filmstats" class="ff-filmstats" hidden></div>
+		<div id="ff-grid" class="ff-grid"><p class="ff-hint">Scorri qui per vedere le foto dell'album e dell'anno scelti, senza premere play.</p></div>
 	</section>
 
 	<div id="ff-player" class="ff-player" hidden>
@@ -94,13 +98,16 @@ Util::addStyle('fotofilm', 'fotofilm');
 		<div id="ff-bar"></div>
 		<div id="ff-stage"></div>
 		<div id="ff-ptitle"></div>
+		<button id="ff-shuffle-now" title="Mescola ora">🔀</button>
 		<button id="ff-exit" title="Esci (Esc)">✕</button>
 		<div id="ff-paused">⏸</div>
 		<div id="ff-phint">Spazio = pausa · ← → = scorri · Esc = chiudi</div>
 	</div>
 
 	<div id="ff-lightbox" class="ff-lightbox" hidden>
+		<button id="ff-lightprev" class="ff-lightnav ff-lightnav--prev" title="Foto precedente">‹</button>
 		<img id="ff-lightimg" alt="">
+		<button id="ff-lightnext" class="ff-lightnav ff-lightnav--next" title="Foto successiva">›</button>
 		<div id="ff-lightcap"></div>
 	</div>
 </div>

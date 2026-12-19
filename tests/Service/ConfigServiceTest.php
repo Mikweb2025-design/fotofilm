@@ -98,10 +98,14 @@ class ConfigServiceTest extends TestCase {
 		$this->assertSame(true, $saved['shuffle']);
 		$this->assertSame('custom', $saved['music']);
 		$this->assertSame('Music/x.mp3', $saved['music_path']);
+		// folder playlist mode is a valid music choice
+		$folder = $svc->savePlayerSettings('u', ['music' => 'folder', 'music_path' => 'Music']);
+		$this->assertSame('folder', $folder['music']);
+		$this->assertSame('Music', $folder['music_path']);
 		// invalid enum inputs are ignored, previous values kept
 		$again = $svc->savePlayerSettings('u', ['fit' => 'weird', 'music' => 'loud']);
 		$this->assertSame('cover', $again['fit']);
-		$this->assertSame('custom', $again['music']);
+		$this->assertSame('folder', $again['music']);
 	}
 
 	public function testSettingsRoundTripAndDid(): void {

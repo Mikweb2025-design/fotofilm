@@ -156,7 +156,7 @@ class ConfigService {
 			'zoom' => $get('ff_zoom', '0') === '1',
 			'fit' => in_array($fit, ['contain', 'cover'], true) ? $fit : 'contain',
 			'shuffle' => $get('ff_shuffle', '0') === '1',
-			'music' => in_array($music, ['none', 'builtin', 'custom'], true) ? $music : 'builtin',
+			'music' => in_array($music, ['none', 'builtin', 'custom', 'folder'], true) ? $music : 'builtin',
 			'music_path' => trim($get('ff_music_path', '')),
 		];
 	}
@@ -183,7 +183,7 @@ class ConfigService {
 		if (isset($in['shuffle'])) {
 			$out['shuffle'] = filter_var($in['shuffle'], FILTER_VALIDATE_BOOLEAN);
 		}
-		if (isset($in['music']) && in_array($in['music'], ['none', 'builtin', 'custom'], true)) {
+		if (isset($in['music']) && in_array($in['music'], ['none', 'builtin', 'custom', 'folder'], true)) {
 			$out['music'] = $in['music'];
 		}
 		if (isset($in['music_path'])) {

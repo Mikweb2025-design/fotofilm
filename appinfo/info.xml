@@ -28,7 +28,7 @@ Collega il NAS una volta (nelle impostazioni dell'app), scegli un album e un ann
 * **Demo onesta**: se il NAS non è configurato o non è raggiungibile dal server, FotoFilm mostra un film demo e spiega perché, invece di una pagina rotta
 
 Funziona con qualsiasi indirizzo DSM raggiungibile dal server Nextcloud: IP locale, DDNS o QuickConnect. La password del NAS è salvata per utente Nextcloud e non lascia mai il server.]]></description>
-    <version>1.1.0</version>
+    <version>1.2.0</version>
     <licence>agpl</licence>
     <author>Daniele Michelin (Mikweb)</author>
     <namespace>FotoFilm</namespace>

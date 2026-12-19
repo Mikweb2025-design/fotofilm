@@ -69,6 +69,15 @@
 #ff-paused { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; font-size: 84px; z-index: 7; background: rgba(0,0,0,.35); }
 #ff-phint { position: absolute; bottom: 14px; right: 4vw; z-index: 6; opacity: .55; font-size: 13px; }
 
+.ff-filmstats { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
+.ff-filmstats span { background: var(--color-main-background-translucent, #8882); border: 1px solid var(--color-border, #8885); border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 600; }
+.ff-lightnav { position: absolute; top: 50%; transform: translateY(-50%); width: 52px; height: 52px; border-radius: 50%; font-size: 30px; line-height: 1; background: rgba(255,255,255,.14); color: #fff; border: 1px solid rgba(255,255,255,.3); cursor: pointer; z-index: 2; }
+.ff-lightnav--prev { left: 18px; }
+.ff-lightnav--next { right: 18px; }
+#ff-shuffle-now { position: absolute; top: 18px; right: 76px; z-index: 8; width: 44px; height: 44px; border-radius: 50%; font-size: 18px; background: rgba(255,255,255,.14); color: #fff; border: 1px solid rgba(255,255,255,.3); cursor: pointer; }
+.ff-player.ff-idle { cursor: none; }
+.ff-player.ff-idle #ff-phint, .ff-player.ff-idle #ff-exit, .ff-player.ff-idle #ff-shuffle-now { opacity: 0; pointer-events: none; }
+#ff-phint, #ff-exit, #ff-shuffle-now { transition: opacity .6s ease; }
 .ff-lightbox { position: fixed; inset: 0; z-index: 10000; background: rgba(0,0,0,.94); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: zoom-out; }
 .ff-lightbox img { max-width: 94vw; max-height: 86vh; border-radius: 10px; }
 #ff-lightcap { color: #fff; margin-top: 12px; opacity: .85; }

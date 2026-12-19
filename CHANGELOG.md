@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0 — 2026-12-19
+
+- **Browse the film photos by scrolling**: the photo grid now loads by itself when you pick an album/year (no need to press play first), with film stats chips (photos in film/archive, months, top day) and a "Vedi le foto" jump button
+- **Better music**: besides the built-in track and a single file of your choice (now with suggestions from your audio files), you can pick a **whole folder as a playlist** — the film plays through your music folder in order (or shuffled, if random is on)
+- **Player upgrades**: click a progress segment to jump to that point, 🔀 button reshuffles the running film on the spot, cursor and controls fade away after 2.5s idle (TV mode)
+- **Lightbox navigation**: previous/next buttons and arrow keys when viewing a photo full-screen, with position counter
+
 ## 1.1.0 — 2026-12-19
 
 - **Whole-photo presentation**: photos are shown uncropped (`contain`) over a blurred ambient backdrop by default; the slow zoom is now an option, as is full-screen crop mode

@@ -343,7 +343,69 @@ class ApiController extends Controller {
 	public function playerSettingsGet(): JSONResponse {
 		$s = $this->cfg()->getPlayerSettings($this->uid());
 		$s['music_url'] = $this->urls->linkToRoute('fotofilm.page.music');
+		// audio files in the user's own Nextcloud files (for the music picker suggestions)
+		try {
+			$budget = 3000;
+			$s['music_files'] = $this->collectAudio($this->rootFolder->getUserFolder($this->uid()), '', 0, $budget);
+		} catch (\Throwable) {
+			$s['music_files'] = [];
+		}
 		return new JSONResponse($s);
+	}
+
+	/** Audio files inside one of the user's folders (film playlist source). */
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	public function musicList(string $path = ''): JSONResponse {
+		$uid = $this->uid();
+		$path = trim(str_replace('\\', '/', $path), '/');
+		if (in_array('..', explode('/', $path), true)) {
+			return new JSONResponse(['error' => 'Percorso non valido'], Http::STATUS_BAD_REQUEST);
+		}
+		try {
+			$node = $path === '' ? $this->rootFolder->getUserFolder($uid) : $this->rootFolder->getUserFolder($uid)->get($path);
+		} catch (NotFoundException) {
+			return new JSONResponse(['error' => 'Cartella non trovata: ' . $path], Http::STATUS_NOT_FOUND);
+		}
+		if ($node instanceof NcFile) {
+			return new JSONResponse(['files' => [$path]]);
+		}
+		if (!$node instanceof \OCP\Files\Folder) {
+			return new JSONResponse(['files' => []]);
+		}
+		$budget = 3000;
+		return new JSONResponse(['files' => $this->collectAudio($node, $path, 0, $budget)]);
+	}
+
+	/**
+	 * Recursively collect audio file paths (relative to the user root),
+	 * bounded by $budget visited nodes.
+	 * @return string[]
+	 */
+	private function collectAudio(\OCP\Files\Node $node, string $rel, int $depth, int &$budget): array {
+		$out = [];
+		if ($budget-- <= 0 || $depth > 5) {
+			return $out;
+		}
+		if ($node instanceof NcFile) {
+			$ext = strtolower(pathinfo($node->getName(), PATHINFO_EXTENSION));
+			$mime = (string)$node->getMimeType();
+			if (str_starts_with($mime, 'audio/') || in_array($ext, ['mp3', 'm4a', 'aac', 'ogg', 'wav', 'opus', 'flac'], true)) {
+				$out[] = $rel;
+			}
+			return $out;
+		}
+		if ($node instanceof \OCP\Files\Folder) {
+			foreach ($node->getDirectoryListing() as $child) {
+				$childRel = $rel === '' ? $child->getName() : $rel . '/' . $child->getName();
+				$out = array_merge($out, $this->collectAudio($child, $childRel, $depth + 1, $budget));
+				if ($budget <= 0) {
+					break;
+				}
+			}
+		}
+		sort($out, SORT_NATURAL | SORT_FLAG_CASE);
+		return $out;
 	}
 
 	#[NoAdminRequired]

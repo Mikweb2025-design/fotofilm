@@ -9,6 +9,10 @@
 	var DUR = 3600;
 	var PSET = { limit: 48, seconds: 3.5, zoom: false, fit: 'contain', shuffle: false, music: 'builtin', music_path: '', music_url: '' };
 	var player = { slides: [], els: [], bars: [], cur: -1, timer: null, playing: true, open: false };
+	var lastGrid = { photos: [], title: '' };
+	var lightIdx = 0;
+	var playlist = [], plIdx = 0;
+	var gridTimer = null, idleTimer = null;
 
 	function api(path, options) {
 		options = options || {};
@@ -99,7 +103,7 @@
 				pill('🟠 Salvato, ma NAS non raggiungibile', 'ff-pill--demo');
 			}
 			banner(s.message || '');
-			return loadAlbums();
+			return loadAlbums().then(function () { loadGrid(); });
 		}).catch(function (e) {
 			msg.textContent = '❌ ' + e.message;
 		});
@@ -235,7 +239,18 @@
 		$('ff-zoom').checked = !!PSET.zoom;
 		$('ff-shuffle').checked = !!PSET.shuffle;
 		$('ff-music-path').value = PSET.music_path || '';
-		$('ff-musicpath-wrap').hidden = PSET.music !== 'custom';
+		$('ff-musicpath-wrap').hidden = !(PSET.music === 'custom' || PSET.music === 'folder');
+		$('ff-musicpath-label').textContent = PSET.music === 'folder' ? 'Cartella musica (playlist)' : 'File audio in Nextcloud';
+		$('ff-music-path').placeholder = PSET.music === 'folder' ? 'Music' : 'Music/brano.mp3';
+		if (PSET.music_files) {
+			var dl = $('ff-music-files');
+			dl.innerHTML = '';
+			PSET.music_files.forEach(function (f) {
+				var o = document.createElement('option');
+				o.value = f;
+				dl.appendChild(o);
+			});
+		}
 		if (PSET.music_url) { root.dataset.musicurl = PSET.music_url; }
 		DUR = Math.round((parseFloat(PSET.seconds) || 3.5) * 1000);
 	}
@@ -274,11 +289,43 @@
 		}).catch(function (e) { msg.textContent = '❌ ' + e.message; });
 	}
 
+	function playAudioSrc(src, loop) {
+		var audio = $('ff-audio');
+		audio.loop = !!loop;
+		audio.src = src;
+		audio.volume = 0.55;
+		var p = audio.play();
+		if (p) { p.catch(function () {}); }
+	}
+
+	function playPlItem() {
+		if (!playlist.length) { return; }
+		if (plIdx >= playlist.length) { plIdx = 0; }
+		playAudioSrc(base + 'api/music?path=' + encodeURIComponent(playlist[plIdx]), false);
+	}
+
 	function startMusic() {
 		var audio = $('ff-audio');
 		if (!audio) { return; }
 		audio.pause();
+		playlist = [];
 		if (PSET.music === 'none') { audio.removeAttribute('src'); audio.load(); return; }
+		if (PSET.music === 'folder') {
+			var folder = PSET.music_path || 'Music';
+			api('api/music-list?path=' + encodeURIComponent(folder)).then(function (r) {
+				playlist = (r.files || []).slice();
+				if (PSET.shuffle) {
+					for (var i = playlist.length - 1; i > 0; i--) {
+						var j = Math.floor(Math.random() * (i + 1));
+						var tmp = playlist[i]; playlist[i] = playlist[j]; playlist[j] = tmp;
+					}
+				}
+				if (!playlist.length) { banner('Nessun file audio nella cartella: ' + folder); return; }
+				plIdx = 0;
+				playPlItem();
+			}).catch(function (e) { banner('Musica: ' + e.message); });
+			return;
+		}
 		var src = null;
 		if (PSET.music === 'custom' && PSET.music_path) {
 			src = base + 'api/music?path=' + encodeURIComponent(PSET.music_path);
@@ -286,17 +333,19 @@
 			src = PSET.music_url || root.dataset.musicurl || '';
 		}
 		if (!src) { return; }
-		audio.src = src;
-		audio.volume = 0.55;
-		var p = audio.play();
-		if (p) { p.catch(function () {}); }
+		playAudioSrc(src, true);
 	}
+	$('ff-audio').addEventListener('ended', function () {
+		if (playlist.length > 1) { plIdx = (plIdx + 1) % playlist.length; playPlItem(); }
+	});
 
 	['ff-limit', 'ff-seconds', 'ff-fit', 'ff-zoom', 'ff-shuffle'].forEach(function (id) {
 		$(id).addEventListener('change', savePlayerSettings);
 	});
 	$('ff-music').addEventListener('change', function () {
-		$('ff-musicpath-wrap').hidden = this.value !== 'custom';
+		$('ff-musicpath-wrap').hidden = !(this.value === 'custom' || this.value === 'folder');
+		$('ff-musicpath-label').textContent = this.value === 'folder' ? 'Cartella musica (playlist)' : 'File audio in Nextcloud';
+		$('ff-music-path').placeholder = this.value === 'folder' ? 'Music' : 'Music/brano.mp3';
 		savePlayerSettings();
 	});
 	$('ff-music-path').addEventListener('change', savePlayerSettings);
@@ -330,26 +379,72 @@
 		show(e.clientX > window.innerWidth / 2 ? player.cur + 1 : player.cur - 1);
 	});
 	document.addEventListener('keydown', function (e) {
+		if (!$('ff-lightbox').hidden) {
+			if (e.key === 'ArrowRight') { lightNav(1); }
+			else if (e.key === 'ArrowLeft') { lightNav(-1); }
+			else if (e.key === 'Escape') { $('ff-lightbox').hidden = true; }
+			return;
+		}
 		if (!player.open) { return; }
 		if (e.code === 'Space') { e.preventDefault(); togglePause(); }
 		else if (e.key === 'ArrowRight') { show(player.cur + 1); }
 		else if (e.key === 'ArrowLeft') { show(player.cur - 1); }
 		else if (e.key === 'Escape') { closePlayer(); }
 	});
+	/* click a progress segment to jump there in the film */
+	$('ff-bar').addEventListener('click', function (e) {
+		e.stopPropagation();
+		var seg = e.target.closest ? e.target.closest('i') : null;
+		var i = seg ? player.bars.indexOf(seg) : -1;
+		if (i > -1) { show(i); }
+	});
+	/* reshuffle the running film on the spot */
+	$('ff-shuffle-now').addEventListener('click', function (e) {
+		e.stopPropagation();
+		var photos = player.slides.filter(function (s) { return s.type === 'photo'; });
+		var stats = player.slides.filter(function (s) { return s.type === 'stats'; });
+		if (photos.length < 2) { return; }
+		for (var i = photos.length - 1; i > 0; i--) {
+			var j = Math.floor(Math.random() * (i + 1));
+			var tmp = photos[i]; photos[i] = photos[j]; photos[j] = tmp;
+		}
+		buildPlayer(photos.concat(stats), $('ff-ptitle').textContent);
+		show(0);
+	});
+	/* hide cursor + controls while idle (TV mode) */
+	$('ff-player').addEventListener('mousemove', function () {
+		$('ff-player').classList.remove('ff-idle');
+		clearTimeout(idleTimer);
+		idleTimer = setTimeout(function () { $('ff-player').classList.add('ff-idle'); }, 2500);
+	});
 	document.addEventListener('fullscreenchange', function () {
 		if (player.open && !document.fullscreenElement) { closePlayer(); }
 	});
 
 	/* ---------------- grid + lightbox ---------------- */
+	function renderStats(stats) {
+		var el = $('ff-filmstats');
+		if (!stats || !stats.shown) { el.hidden = true; el.innerHTML = ''; return; }
+		el.hidden = false;
+		el.innerHTML = '';
+		[[stats.shown + ' foto nel film'], [stats.total + ' in archivio'], [stats.months + ' mesi'],
+			['Giorno top: ' + stats.top_day], [stats.span]].forEach(function (c) {
+			var s = document.createElement('span');
+			s.textContent = c[0];
+			el.appendChild(s);
+		});
+	}
+
 	function renderGrid(photos, title) {
 		var grid = $('ff-grid');
+		lastGrid = { photos: photos || [], title: title || '' };
 		$('ff-gridtitle').textContent = title ? ('📸 ' + title) : 'Le foto del film';
 		if (!photos || !photos.length) {
 			grid.innerHTML = '<p class="ff-hint">Nessuna foto in questo album/anno.</p>';
 			return;
 		}
 		grid.innerHTML = '';
-		photos.forEach(function (p) {
+		photos.forEach(function (p, idx) {
 			var fig = document.createElement('figure');
 			var im = document.createElement('img');
 			im.loading = 'lazy'; im.src = p.thumb; im.alt = p.label || '';
@@ -357,15 +452,56 @@
 			var cap = document.createElement('figcaption');
 			cap.textContent = (p.date || '') + ' · ' + (p.label || '');
 			fig.appendChild(im); fig.appendChild(cap);
-			fig.addEventListener('click', function () {
-				$('ff-lightimg').src = p.full || p.thumb;
-				$('ff-lightcap').textContent = (p.date || '') + ' · ' + (p.label || '');
-				$('ff-lightbox').hidden = false;
-			});
+			fig.addEventListener('click', function () { openLightbox(idx); });
 			grid.appendChild(fig);
 		});
 	}
+
+	function openLightbox(i) {
+		if (!lastGrid.photos.length) { return; }
+		lightIdx = ((i % lastGrid.photos.length) + lastGrid.photos.length) % lastGrid.photos.length;
+		var p = lastGrid.photos[lightIdx];
+		var im = $('ff-lightimg');
+		im.src = p.full || p.thumb;
+		imgFallback(im);
+		$('ff-lightcap').textContent = (p.date || '') + ' · ' + (p.label || '')
+			+ ' · ' + (lightIdx + 1) + '/' + lastGrid.photos.length;
+		$('ff-lightbox').hidden = false;
+	}
+	function lightNav(d) {
+		if ($('ff-lightbox').hidden) { return; }
+		openLightbox(lightIdx + d);
+	}
 	$('ff-lightbox').addEventListener('click', function () { $('ff-lightbox').hidden = true; });
+	$('ff-lightprev').addEventListener('click', function (e) { e.stopPropagation(); lightNav(-1); });
+	$('ff-lightnext').addEventListener('click', function (e) { e.stopPropagation(); lightNav(1); });
+
+	/* photos load on their own: scroll down and browse, no play needed */
+	function loadGrid() {
+		var grid = $('ff-grid');
+		grid.innerHTML = '<p class="ff-hint">Carico le foto…</p>';
+		$('ff-filmstats').hidden = true;
+		var q = 'api/film?album=' + encodeURIComponent($('ff-album').value)
+			+ '&year=' + encodeURIComponent($('ff-year').value)
+			+ '&limit=' + encodeURIComponent($('ff-limit').value) + '&shuffle=0';
+		return api(q).then(function (r) {
+			renderGrid(r.photos, r.title);
+			renderStats(r.stats);
+			if (r.message) { banner(r.message); }
+		}).catch(function (e) {
+			grid.innerHTML = '<p class="ff-hint">Foto non caricate: ' + escapeHtml(e.message) + '</p>';
+		});
+	}
+	function loadGridDebounced() {
+		clearTimeout(gridTimer);
+		gridTimer = setTimeout(loadGrid, 350);
+	}
+	$('ff-album').addEventListener('change', loadGridDebounced);
+	$('ff-year').addEventListener('change', loadGridDebounced);
+	$('ff-limit').addEventListener('change', loadGridDebounced);
+	$('ff-togrid').addEventListener('click', function () {
+		$('ff-gridwrap').scrollIntoView({ behavior: 'smooth' });
+	});
 
 	/* ---------------- play ---------------- */
 	$('ff-play').addEventListener('click', function () {
@@ -378,6 +514,7 @@
 			+ '&shuffle=' + (PSET.shuffle ? 1 : 0);
 		api(q).then(function (r) {
 			renderGrid(r.photos, r.title);
+			renderStats(r.stats);
 			buildPlayer(r.slides || [], r.title || 'FotoFilm');
 			if (r.message) { banner(r.message); }
 			player.open = true;
@@ -396,5 +533,8 @@
 	fillYears();
 	loadPlayerSettings().then(function () { return loadStatus(); })
 		.then(function () { return loadAlbums(); })
-		.then(function () { applyHash(); });
+		.then(function () {
+			applyHash();
+			if (location.hash.indexOf('autoplay=1') < 0) { loadGrid(); }
+		});
 })();
