@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.0 — 2026-12-19
+
+- **Infinite-scroll gallery**: the photo grid now pages through the whole selection as you scroll down (with a "Mostra altre foto" fallback button), instead of showing only the film's sampled photos; the app area now scrolls properly inside Nextcloud 35's clipped layout
+- **Music fallback without errors**: a missing playlist folder (like the default `Music`) silently falls back to the built-in track instead of returning a 404
+- **Page loads in parallel**: status, albums, settings and gallery no longer block each other, and the music suggestions scan is limited to the Music folder — on large homes the gallery now appears right away instead of waiting behind slow calls
+- **Scroll inside the film**: mouse wheel / trackpad and touch swipe move through the photos; clicking the progress bar jumps; 🖼 button exits to the gallery; cursor and controls fade when idle
+- **Better built-in music**: three generated tracks (Calma / Allegra / Notturna) to choose from, and folder playlists fall back to the built-in track when the folder has no audio; the music controls now hide the fields that don't apply to the selected mode
+- Floating "⬇ Foto" button jumps straight to the gallery from anywhere on the page
+
 ## 1.2.1 — 2026-12-19
 
 - **Music folder picker**: choose the playlist folder (or the single audio file) by browsing your Nextcloud folders in a picker dialog — no more typing paths by hand

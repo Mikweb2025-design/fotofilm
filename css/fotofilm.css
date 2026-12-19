@@ -1,3 +1,7 @@
+#fotofilm-root [hidden] { display: none !important; }
+/* Nextcloud 35 clips #content: give FotoFilm its own scroll container so the
+   gallery (and infinite scroll) can actually scroll down. */
+#content.app-fotofilm { overflow-y: auto !important; overflow-x: hidden !important; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
 #fotofilm-root { max-width: 1180px; margin: 0 auto; padding: 20px 18px 90px; }
 #ff-gridwrap { min-height: 75vh; }
 .ff-skel { height: 150px; border-radius: 12px; background: linear-gradient(100deg, #8882 40%, #8884 50%, #8882 60%); background-size: 200% 100%; animation: ffPulse 1.4s infinite; }
@@ -87,6 +91,12 @@
 .ff-lightnav--prev { left: 18px; }
 .ff-lightnav--next { right: 18px; }
 #ff-shuffle-now { position: absolute; top: 18px; right: 76px; z-index: 8; width: 44px; height: 44px; border-radius: 50%; font-size: 18px; background: rgba(255,255,255,.14); color: #fff; border: 1px solid rgba(255,255,255,.3); cursor: pointer; }
+#ff-gallerybtn { position: absolute; top: 18px; right: 132px; z-index: 8; width: 44px; height: 44px; border-radius: 50%; font-size: 18px; background: rgba(255,255,255,.14); color: #fff; border: 1px solid rgba(255,255,255,.3); cursor: pointer; }
+.ff-player.ff-idle #ff-gallerybtn { opacity: 0; pointer-events: none; }
+#ff-gallerybtn { transition: opacity .6s ease; }
+.ff-togrid-float { position: fixed; right: 18px; bottom: 18px; z-index: 9000; padding: 12px 20px; border-radius: 999px; font-size: 15px; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+#ff-grid-sentinel { height: 1px; }
+#ff-more { margin-top: 14px; padding: 10px 22px; border-radius: 12px; }
 .ff-player.ff-idle { cursor: none; }
 .ff-player.ff-idle #ff-phint, .ff-player.ff-idle #ff-exit, .ff-player.ff-idle #ff-shuffle-now { opacity: 0; pointer-events: none; }
 #ff-phint, #ff-exit, #ff-shuffle-now { transition: opacity .6s ease; }

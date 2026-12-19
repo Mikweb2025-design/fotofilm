@@ -102,6 +102,11 @@ class ConfigServiceTest extends TestCase {
 		$folder = $svc->savePlayerSettings('u', ['music' => 'folder', 'music_path' => 'Music']);
 		$this->assertSame('folder', $folder['music']);
 		$this->assertSame('Music', $folder['music_path']);
+		$this->assertSame('calm', $folder['music_track']);
+		$tracked = $svc->savePlayerSettings('u', ['music_track' => 'happy']);
+		$this->assertSame('happy', $tracked['music_track']);
+		$badTrack = $svc->savePlayerSettings('u', ['music_track' => 'loud']);
+		$this->assertSame('happy', $badTrack['music_track']);
 		// invalid enum inputs are ignored, previous values kept
 		$again = $svc->savePlayerSettings('u', ['fit' => 'weird', 'music' => 'loud']);
 		$this->assertSame('cover', $again['fit']);

@@ -34,11 +34,14 @@ class PageController extends Controller {
 		], TemplateResponse::RENDER_AS_USER);
 	}
 
-	/** Built-in film music (original generated ambient track). */
+	/** Built-in film music tracks (original generated ambient loops): calm (default), happy, night. */
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
-	public function music(): DataDisplayResponse {
-		$file = __DIR__ . '/../../img/audio/film-music.mp3';
+	public function music(string $track = 'calm'): DataDisplayResponse {
+		if (!in_array($track, ['calm', 'happy', 'night'], true)) {
+			$track = 'calm';
+		}
+		$file = __DIR__ . '/../../img/audio/music-' . $track . '.mp3';
 		$body = is_file($file) ? (string)file_get_contents($file) : '';
 		$r = new DataDisplayResponse($body);
 		$r->addHeader('Content-Type', 'audio/mpeg');

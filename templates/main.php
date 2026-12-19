@@ -64,6 +64,13 @@ Util::addStyle('fotofilm', 'fotofilm');
 				<datalist id="ff-music-files"></datalist>
 				<button type="button" id="ff-music-pick">📂 Scegli…</button>
 			</label>
+			<label id="ff-musictrack-wrap" hidden>Traccia integrata
+				<select id="ff-music-track">
+					<option value="calm" selected>Calma</option>
+					<option value="happy">Allegra</option>
+					<option value="night">Notturna</option>
+				</select>
+			</label>
 			<label class="ff-check"><input type="checkbox" id="ff-zoom"> Zoom lento</label>
 			<label class="ff-check"><input type="checkbox" id="ff-shuffle"> Ordine casuale</label>
 			<button type="button" id="ff-copy">🔗 Copia link film</button>
@@ -92,13 +99,18 @@ Util::addStyle('fotofilm', 'fotofilm');
 		<h2 id="ff-gridtitle">Le foto del film</h2>
 		<div id="ff-filmstats" class="ff-filmstats" hidden></div>
 		<div id="ff-grid" class="ff-grid"><p class="ff-hint">Scorri qui per vedere le foto dell'album e dell'anno scelti, senza premere play.</p></div>
+		<div id="ff-grid-sentinel"></div>
+		<p style="text-align:center"><button type="button" id="ff-more" hidden>Mostra altre foto</button></p>
 	</section>
+
+	<button type="button" id="ff-togrid-float" class="ff-togrid-float" hidden>⬇ Foto</button>
 
 	<div id="ff-player" class="ff-player" hidden>
 		<audio id="ff-audio" loop preload="none"></audio>
 		<div id="ff-bar"></div>
 		<div id="ff-stage"></div>
 		<div id="ff-ptitle"></div>
+		<button id="ff-gallerybtn" title="Vai alla galleria">🖼</button>
 		<button id="ff-shuffle-now" title="Mescola ora">🔀</button>
 		<button id="ff-exit" title="Esci (Esc)">✕</button>
 		<div id="ff-paused">⏸</div>

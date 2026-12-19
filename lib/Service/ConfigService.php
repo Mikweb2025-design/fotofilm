@@ -150,6 +150,7 @@ class ConfigService {
 		$get = fn (string $k, string $d) => (string)$this->config->getUserValue($uid, self::APP, $k, $d);
 		$fit = $get('ff_fit', 'contain');
 		$music = $get('ff_music', 'builtin');
+		$track = $get('ff_music_track', 'calm');
 		return [
 			'limit' => max(6, min(150, (int)$get('ff_limit', '48'))),
 			'seconds' => max(1.0, min(15.0, (float)$get('ff_seconds', '3.5'))),
@@ -158,6 +159,7 @@ class ConfigService {
 			'shuffle' => $get('ff_shuffle', '0') === '1',
 			'music' => in_array($music, ['none', 'builtin', 'custom', 'folder'], true) ? $music : 'builtin',
 			'music_path' => trim($get('ff_music_path', '')),
+			'music_track' => in_array($track, ['calm', 'happy', 'night'], true) ? $track : 'calm',
 		];
 	}
 
@@ -189,6 +191,9 @@ class ConfigService {
 		if (isset($in['music_path'])) {
 			$out['music_path'] = trim((string)$in['music_path']);
 		}
+		if (isset($in['music_track']) && in_array($in['music_track'], ['calm', 'happy', 'night'], true)) {
+			$out['music_track'] = $in['music_track'];
+		}
 		$this->config->setUserValue($uid, self::APP, 'ff_limit', (string)$out['limit']);
 		$this->config->setUserValue($uid, self::APP, 'ff_seconds', (string)$out['seconds']);
 		$this->config->setUserValue($uid, self::APP, 'ff_zoom', $out['zoom'] ? '1' : '0');
@@ -196,6 +201,7 @@ class ConfigService {
 		$this->config->setUserValue($uid, self::APP, 'ff_shuffle', $out['shuffle'] ? '1' : '0');
 		$this->config->setUserValue($uid, self::APP, 'ff_music', $out['music']);
 		$this->config->setUserValue($uid, self::APP, 'ff_music_path', $out['music_path']);
+		$this->config->setUserValue($uid, self::APP, 'ff_music_track', $out['music_track']);
 		return $out;
 	}
 

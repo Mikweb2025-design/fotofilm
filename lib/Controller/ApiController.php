@@ -223,13 +223,7 @@ class ApiController extends Controller {
 				// Timeline: whole library from the folder tree (no hand-made albums needed).
 				// Walking the tree over a tunnel takes seconds on big libraries, so the
 				// collected item list is cached locally for an hour (per user + year).
-				$cache = $this->cacheFactory->createLocal('fotofilm_timeline');
-				$cacheKey = $uid . '_' . ($year > 0 ? $year : 0);
-				$items = $cache->get($cacheKey);
-				if (!is_array($items)) {
-					$items = $client->timelineItems(1500, $year > 0 ? $year : null);
-					$cache->set($cacheKey, $items, 3600);
-				}
+				$items = $this->timelineItemsCached($uid, $client, $year > 0 ? $year : null);
 				$this->rememberSession($uid, $client);
 				if ($year > 0) {
 					$items = array_values(array_filter($items,
@@ -274,7 +268,7 @@ class ApiController extends Controller {
 				}
 			}
 			$chosen ??= $albums[0];
-			$items = $client->albumItems($chosen['id']);
+			$items = $this->albumItemsCached($uid, $client, $chosen['id']);
 			$this->rememberSession($uid, $client);
 			if ($year > 0) {
 				$items = array_values(array_filter($items,
@@ -343,10 +337,11 @@ class ApiController extends Controller {
 	public function playerSettingsGet(): JSONResponse {
 		$s = $this->cfg()->getPlayerSettings($this->uid());
 		$s['music_url'] = $this->urls->linkToRoute('fotofilm.page.music');
-		// audio files in the user's own Nextcloud files (for the music picker suggestions)
+		// Audio suggestions: only the Music folder (if any) plus root-level files.
+		// Scanning a whole home with tens of thousands of files made this endpoint
+		// slow enough to block the page init chain — keep it cheap.
 		try {
-			$budget = 3000;
-			$s['music_files'] = $this->collectAudio($this->rootFolder->getUserFolder($this->uid()), '', 0, $budget);
+			$s['music_files'] = $this->musicSuggestions($this->uid());
 		} catch (\Throwable) {
 			$s['music_files'] = [];
 		}
@@ -365,7 +360,9 @@ class ApiController extends Controller {
 		try {
 			$node = $path === '' ? $this->rootFolder->getUserFolder($uid) : $this->rootFolder->getUserFolder($uid)->get($path);
 		} catch (NotFoundException) {
-			return new JSONResponse(['error' => 'Cartella non trovata: ' . $path], Http::STATUS_NOT_FOUND);
+			// Missing folder (e.g. the default "Music" one) is not an error:
+			// the player falls back to the built-in soundtrack.
+			return new JSONResponse(['files' => [], 'missing' => true]);
 		}
 		if ($node instanceof NcFile) {
 			return new JSONResponse(['files' => [$path]]);
@@ -459,7 +456,7 @@ class ApiController extends Controller {
 	#[NoAdminRequired]
 	public function playerSettingsSet(): JSONResponse {
 		$in = [];
-		foreach (['limit', 'seconds', 'zoom', 'fit', 'shuffle', 'music', 'music_path'] as $k) {
+		foreach (['limit', 'seconds', 'zoom', 'fit', 'shuffle', 'music', 'music_path', 'music_track'] as $k) {
 			$v = $this->request->getParam($k);
 			if ($v !== null) {
 				$in[$k] = $v;
@@ -498,6 +495,109 @@ class ApiController extends Controller {
 		return $r;
 	}
 
+	/** Audio files suggested in the music picker: the Music folder subtree, else root-level audio files. @return string[] */
+	private function musicSuggestions(string $uid): array {
+		$root = $this->rootFolder->getUserFolder($uid);
+		foreach ($root->getDirectoryListing() as $child) {
+			if ($child instanceof \OCP\Files\Folder && strtolower($child->getName()) === 'music') {
+				$budget = 3000;
+				return $this->collectAudio($child, 'Music', 0, $budget);
+			}
+		}
+		$out = [];
+		foreach ($root->getDirectoryListing() as $child) {
+			if ($child instanceof NcFile) {
+				$ext = strtolower(pathinfo($child->getName(), PATHINFO_EXTENSION));
+				if (in_array($ext, ['mp3', 'm4a', 'aac', 'ogg', 'wav', 'opus', 'flac'], true) || str_starts_with((string)$child->getMimeType(), 'audio/')) {
+					$out[] = $child->getName();
+				}
+			}
+		}
+		sort($out, SORT_NATURAL | SORT_FLAG_CASE);
+		return $out;
+	}
+
+	/** @return array<int,array{id:int,time:int,filename:string,cache_key:string}> */
+	private function timelineItemsCached(string $uid, SynoClient $client, ?int $year): array {
+		$cache = $this->cacheFactory->createLocal('fotofilm_timeline');
+		$key = $uid . '_' . ($year ?? 0);
+		$items = $cache->get($key);
+		if (!is_array($items)) {
+			$items = $client->timelineItems(1500, $year);
+			$cache->set($key, $items, 3600);
+		}
+		return $items;
+	}
+
+	/** @return array<int,array{id:int,time:int,filename:string,cache_key:string,width:int,height:int}> */
+	private function albumItemsCached(string $uid, SynoClient $client, int $albumId): array {
+		$cache = $this->cacheFactory->createLocal('fotofilm_items');
+		$key = $uid . '_album_' . $albumId;
+		$items = $cache->get($key);
+		if (!is_array($items)) {
+			$items = $client->albumItems($albumId);
+			$cache->set($key, $items, 3600);
+		}
+		return $items;
+	}
+
+	/**
+	 * One chronological slice of photos for the scrollable gallery
+	 * (the film endpoint samples; this one pages through the library).
+	 */
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	public function photos(int $album = 0, int $year = 0, int $offset = 0, int $limit = 48): JSONResponse {
+		$uid = $this->uid();
+		$limit = max(1, min(100, $limit));
+		$offset = max(0, $offset);
+		$mapDemo = function (array $i): array {
+			$n = $i['id'] > 100 ? $i['id'] - 100 : $i['id'];
+			$url = $this->urls->linkToRoute('fotofilm.page.demoImage', ['n' => $n]);
+			return ['id' => $i['id'], 'label' => $i['filename'], 'date' => date('j/n/Y', $i['time']),
+				'thumb' => $url, 'full' => $url, 'width' => 0, 'height' => 0];
+		};
+		if (!$this->cfg()->configured($uid)) {
+			$items = $this->demoItems($year);
+			return new JSONResponse(['mode' => 'demo', 'total' => count($items), 'offset' => $offset, 'limit' => $limit,
+				'photos' => array_map($mapDemo, array_slice($items, $offset, $limit))]);
+		}
+		$backoff = $this->backoffMessage($uid);
+		if ($backoff !== null) {
+			return new JSONResponse(['error' => $backoff], Http::STATUS_SERVICE_UNAVAILABLE);
+		}
+		try {
+			$client = $this->client($uid);
+			if ($album === 0) {
+				$items = $this->timelineItemsCached($uid, $client, $year > 0 ? $year : null);
+			} else {
+				$items = $this->albumItemsCached($uid, $client, $album);
+			}
+			$this->rememberSession($uid, $client);
+			if ($year > 0) {
+				$items = array_values(array_filter($items, fn ($i) => (int)date('Y', $i['time']) === $year));
+			}
+			$total = $album === 0 ? ($client->timelineTotal($year > 0 ? $year : null) ?: count($items)) : count($items);
+			$this->rememberSession($uid, $client);
+			$this->clearLoginFailures($uid);
+			$slice = array_slice($items, $offset, $limit);
+			return new JSONResponse(['mode' => 'real', 'total' => $total, 'offset' => $offset, 'limit' => $limit,
+				'photos' => array_map(fn ($i) => [
+					'id' => $i['id'], 'label' => $i['filename'], 'date' => date('j/n/Y', $i['time']),
+					'thumb' => $this->urls->linkToRoute('fotofilm.api.thumb', ['id' => $i['id'], 'ck' => $i['cache_key'], 'size' => 'm']),
+					'full' => $this->urls->linkToRoute('fotofilm.api.thumb', ['id' => $i['id'], 'ck' => $i['cache_key'], 'size' => 'xl']),
+					'width' => $i['width'] ?? 0, 'height' => $i['height'] ?? 0,
+				], $slice)]);
+		} catch (\Throwable $e) {
+			$this->noteLoginFailure($uid, $e);
+			$this->logger->warning('FotoFilm: galleria non caricata', ['exception' => $e]);
+			$items = $this->demoItems($year);
+			return new JSONResponse(['mode' => 'demo:error', 'message' => 'NAS non raggiungibile: ' . $this->short($e->getMessage()),
+				'total' => count($items), 'offset' => $offset, 'limit' => $limit,
+				'photos' => array_map($mapDemo, array_slice($items, $offset, $limit))]);
+		}
+	}
+
 	/** @return array<int,array{id:int,name:string,item_count:int,type:string}> */
 	private function demoAlbums(): array {
 		$y = (int)date('Y');
@@ -508,8 +608,8 @@ class ApiController extends Controller {
 		];
 	}
 
-	/** @return array<string,mixed> */
-	private function demoFilm(int $year, int $limit, string $mode): array {
+	/** @return array<int,array{id:int,time:int,filename:string,cache_key:string}> */
+	private function demoItems(int $year): array {
 		$y = $year > 0 ? $year : (int)date('Y');
 		$items = [];
 		for ($m = 1; $m <= 12; $m++) {
@@ -518,6 +618,13 @@ class ApiController extends Controller {
 			$items[] = ['id' => 100 + $m, 'time' => (int)mktime(18, 5, 0, $m, 19, $y),
 				'filename' => self::DEMO_LABELS[$m] . ' — sera', 'cache_key' => ''];
 		}
+		return $items;
+	}
+
+	/** @return array<string,mixed> */
+	private function demoFilm(int $year, int $limit, string $mode): array {
+		$y = $year > 0 ? $year : (int)date('Y');
+		$items = $this->demoItems($y);
 		$picked = SlidesBuilder::sampleEven($items, $limit);
 		$built = SlidesBuilder::build($picked, function (array $it): string {
 			$n = $it['id'] > 100 ? $it['id'] - 100 : $it['id'];
