@@ -378,6 +378,54 @@ class ApiController extends Controller {
 	}
 
 	/**
+	 * Folder-picker data for the music chooser: subfolders + audio files
+	 * directly inside one of the user's folders.
+	 */
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	public function musicPicker(string $path = ''): JSONResponse {
+		$uid = $this->uid();
+		$path = trim(str_replace('\\', '/', $path), '/');
+		if ($path !== '' && in_array('..', explode('/', $path), true)) {
+			return new JSONResponse(['error' => 'Percorso non valido'], Http::STATUS_BAD_REQUEST);
+		}
+		try {
+			$folder = $path === '' ? $this->rootFolder->getUserFolder($uid) : $this->rootFolder->getUserFolder($uid)->get($path);
+		} catch (NotFoundException) {
+			return new JSONResponse(['error' => 'Cartella non trovata: ' . $path], Http::STATUS_NOT_FOUND);
+		}
+		if (!$folder instanceof \OCP\Files\Folder) {
+			return new JSONResponse(['error' => 'Non è una cartella: ' . $path], Http::STATUS_BAD_REQUEST);
+		}
+		$folders = [];
+		$files = [];
+		foreach ($folder->getDirectoryListing() as $child) {
+			$childRel = $path === '' ? $child->getName() : $path . '/' . $child->getName();
+			if ($child instanceof \OCP\Files\Folder) {
+				$folders[] = ['name' => $child->getName(), 'path' => $childRel];
+			} elseif ($child instanceof NcFile) {
+				$ext = strtolower(pathinfo($child->getName(), PATHINFO_EXTENSION));
+				$mime = (string)$child->getMimeType();
+				if (str_starts_with($mime, 'audio/') || in_array($ext, ['mp3', 'm4a', 'aac', 'ogg', 'wav', 'opus', 'flac'], true)) {
+					$files[] = $childRel;
+				}
+			}
+			if (count($folders) + count($files) > 500) {
+				break;
+			}
+		}
+		$byName = fn ($a, $b) => strnatcasecmp($a['name'], $b['name']);
+		usort($folders, $byName);
+		sort($files, SORT_NATURAL | SORT_FLAG_CASE);
+		return new JSONResponse([
+			'path' => $path,
+			'parent' => $path === '' ? null : (str_contains($path, '/') ? substr($path, 0, strrpos($path, '/')) : ''),
+			'folders' => $folders,
+			'files' => $files,
+		]);
+	}
+
+	/**
 	 * Recursively collect audio file paths (relative to the user root),
 	 * bounded by $budget visited nodes.
 	 * @return string[]

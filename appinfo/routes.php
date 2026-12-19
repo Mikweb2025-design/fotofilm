@@ -19,5 +19,6 @@ return [
 		['name' => 'api#playerSettingsSet', 'url' => '/api/player-settings', 'verb' => 'POST'],
 		['name' => 'api#music', 'url' => '/api/music', 'verb' => 'GET'],
 		['name' => 'api#musicList', 'url' => '/api/music-list', 'verb' => 'GET'],
+		['name' => 'api#musicPicker', 'url' => '/api/music-picker', 'verb' => 'GET'],
 	],
 ];

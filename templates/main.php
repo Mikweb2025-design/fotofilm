@@ -62,6 +62,7 @@ Util::addStyle('fotofilm', 'fotofilm');
 			<label id="ff-musicpath-wrap" hidden><span id="ff-musicpath-label">File audio in Nextcloud</span>
 				<input id="ff-music-path" type="text" list="ff-music-files" placeholder="Music/brano.mp3">
 				<datalist id="ff-music-files"></datalist>
+				<button type="button" id="ff-music-pick">📂 Scegli…</button>
 			</label>
 			<label class="ff-check"><input type="checkbox" id="ff-zoom"> Zoom lento</label>
 			<label class="ff-check"><input type="checkbox" id="ff-shuffle"> Ordine casuale</label>
@@ -102,6 +103,22 @@ Util::addStyle('fotofilm', 'fotofilm');
 		<button id="ff-exit" title="Esci (Esc)">✕</button>
 		<div id="ff-paused">⏸</div>
 		<div id="ff-phint">Spazio = pausa · ← → = scorri · Esc = chiudi</div>
+	</div>
+
+	<div id="ff-picker" class="ff-picker" hidden>
+		<div class="ff-picker-card">
+			<div class="ff-picker-head">
+				<strong id="ff-picker-title">Scegli cartella</strong>
+				<button type="button" id="ff-picker-close" title="Chiudi">✕</button>
+			</div>
+			<div id="ff-picker-crumb" class="ff-hint"></div>
+			<div id="ff-picker-list"></div>
+			<div class="ff-picker-foot">
+				<button type="button" id="ff-picker-up">⬆ Cartella sopra</button>
+				<span class="ff-hint">Clicca una cartella per aprirla</span>
+				<button type="button" id="ff-picker-use" class="primary">Usa questa cartella</button>
+			</div>
+		</div>
 	</div>
 
 	<div id="ff-lightbox" class="ff-lightbox" hidden>

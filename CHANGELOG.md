@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.1 — 2026-12-19
+
+- **Music folder picker**: choose the playlist folder (or the single audio file) by browsing your Nextcloud folders in a picker dialog — no more typing paths by hand
+- **Photo grid always there**: the film photos section now shows loading placeholders immediately and is tall enough to scroll to at once; album/year/limit changes reload it automatically
+
 ## 1.2.0 — 2026-12-19
 
 - **Browse the film photos by scrolling**: the photo grid now loads by itself when you pick an album/year (no need to press play first), with film stats chips (photos in film/archive, months, top day) and a "Vedi le foto" jump button

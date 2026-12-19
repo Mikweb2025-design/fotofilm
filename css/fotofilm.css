@@ -1,4 +1,16 @@
-#fotofilm-root { max-width: 1180px; margin: 0 auto; padding: 20px 18px 60px; }
+#fotofilm-root { max-width: 1180px; margin: 0 auto; padding: 20px 18px 90px; }
+#ff-gridwrap { min-height: 75vh; }
+.ff-skel { height: 150px; border-radius: 12px; background: linear-gradient(100deg, #8882 40%, #8884 50%, #8882 60%); background-size: 200% 100%; animation: ffPulse 1.4s infinite; }
+@keyframes ffPulse { from { background-position: 120% 0; } to { background-position: -80% 0; } }
+.ff-picker { position: fixed; inset: 0; z-index: 10001; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 18px; }
+.ff-picker[hidden] { display: none; }
+.ff-picker-card { background: var(--color-main-background, #fff); color: var(--color-main-text, #222); border-radius: 16px; width: min(560px, 96vw); max-height: 86vh; display: flex; flex-direction: column; padding: 16px; gap: 10px; box-shadow: 0 18px 60px rgba(0,0,0,.45); }
+.ff-picker-head { display: flex; justify-content: space-between; align-items: center; font-size: 17px; }
+#ff-picker-list { overflow-y: auto; min-height: 180px; border: 1px solid var(--color-border, #8885); border-radius: 12px; padding: 6px; }
+.ff-pick-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; border-radius: 9px; background: transparent; border: 0; cursor: pointer; font-size: 14px; color: inherit; }
+.ff-pick-row:hover { background: #8882; }
+.ff-picker-foot { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.ff-picker-foot .hint, .ff-picker-foot .ff-hint { flex: 1; }
 #fotofilm-root * { box-sizing: border-box; }
 
 .ff-hero { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }

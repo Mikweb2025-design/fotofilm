@@ -350,6 +350,73 @@
 	});
 	$('ff-music-path').addEventListener('change', savePlayerSettings);
 
+	/* folder/file picker for the music choice (browse your Nextcloud folders) */
+	var pickerPath = '', pickerParent = null;
+	function openPicker() {
+		var v = $('ff-music-path').value.trim();
+		var start = '';
+		if (PSET.music === 'custom' && v) {
+			var i = v.lastIndexOf('/');
+			start = i > -1 ? v.slice(0, i) : '';
+		} else {
+			start = v;
+		}
+		$('ff-picker').hidden = false;
+		loadPicker(start);
+	}
+	function closePicker() { $('ff-picker').hidden = true; }
+	function loadPicker(path) {
+		pickerPath = path;
+		$('ff-picker-crumb').textContent = path ? ('📁 ' + path) : '📁 La tua cartella principale';
+		$('ff-picker-up').disabled = path === '';
+		$('ff-picker-use').style.display = PSET.music === 'folder' ? '' : 'none';
+		$('ff-picker-title').textContent = PSET.music === 'folder' ? 'Scegli la cartella della playlist' : 'Scegli un file audio';
+		var list = $('ff-picker-list');
+		list.innerHTML = '<p class="ff-hint">Carico…</p>';
+		api('api/music-picker?path=' + encodeURIComponent(path)).then(function (r) {
+			pickerParent = (r.parent === undefined ? null : r.parent);
+			list.innerHTML = '';
+			(r.folders || []).forEach(function (f) {
+				var b = document.createElement('button');
+				b.type = 'button'; b.className = 'ff-pick-row'; b.textContent = '📁 ' + f.name;
+				b.addEventListener('click', function () { loadPicker(f.path); });
+				list.appendChild(b);
+			});
+			if (PSET.music === 'custom') {
+				(r.files || []).forEach(function (f) {
+					var bf = document.createElement('button');
+					bf.type = 'button'; bf.className = 'ff-pick-row'; bf.textContent = '🎵 ' + f.split('/').pop();
+					bf.addEventListener('click', function () {
+						$('ff-music-path').value = f;
+						savePlayerSettings();
+						closePicker();
+					});
+					list.appendChild(bf);
+				});
+				if (!(r.files || []).length && !(r.folders || []).length) {
+					list.innerHTML = '<p class="ff-hint">Nessun file audio qui.</p>';
+				}
+			} else if (!(r.folders || []).length) {
+				list.innerHTML = '<p class="ff-hint">Nessuna sottocartella qui — premi “Usa questa cartella”.</p>';
+			}
+		}).catch(function (e) {
+			list.innerHTML = '<p class="ff-hint">❌ ' + escapeHtml(e.message) + '</p>';
+		});
+	}
+	$('ff-music-pick').addEventListener('click', openPicker);
+	$('ff-picker-close').addEventListener('click', closePicker);
+	$('ff-picker-up').addEventListener('click', function () {
+		if (pickerParent !== null) { loadPicker(pickerParent); }
+	});
+	$('ff-picker-use').addEventListener('click', function () {
+		$('ff-music-path').value = pickerPath;
+		savePlayerSettings();
+		closePicker();
+	});
+	$('ff-picker').addEventListener('click', function (e) {
+		if (e.target === this) { closePicker(); }
+	});
+
 	$('ff-copy').addEventListener('click', function () {
 		var u = new URL(location.href);
 		u.hash = 'album=' + $('ff-album').value + '&year=' + $('ff-year').value
@@ -479,7 +546,12 @@
 	/* photos load on their own: scroll down and browse, no play needed */
 	function loadGrid() {
 		var grid = $('ff-grid');
-		grid.innerHTML = '<p class="ff-hint">Carico le foto…</p>';
+		grid.innerHTML = '';
+		for (var i = 0; i < 12; i++) {
+			var sk = document.createElement('div');
+			sk.className = 'ff-skel';
+			grid.appendChild(sk);
+		}
 		$('ff-filmstats').hidden = true;
 		var q = 'api/film?album=' + encodeURIComponent($('ff-album').value)
 			+ '&year=' + encodeURIComponent($('ff-year').value)
