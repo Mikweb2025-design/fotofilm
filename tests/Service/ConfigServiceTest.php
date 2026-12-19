@@ -132,4 +132,23 @@ class ConfigServiceTest extends TestCase {
 		$this->assertSame(null, $svc->save('u', 'nas.example', 5000, 'Samuel', ''));
 		$this->assertSame('', $svc->getDid('u'));
 	}
+
+	public function testFavoritesToggleAndPersistence(): void {
+		$cfg = new ArrayConfig();
+		$svc = new ConfigService($cfg);
+		$this->assertSame([], $svc->getFavorites('u'));
+		$this->assertSame([7], $svc->toggleFavorite('u', 7));
+		$this->assertSame([7, 42], $svc->toggleFavorite('u', 42));
+		// toggling again removes it, order of the others is preserved
+		$this->assertSame([42], $svc->toggleFavorite('u', 7));
+		$this->assertSame([42], $svc->getFavorites('u'));
+		// invalid ids are ignored and corrupt stored json degrades to empty
+		$this->assertSame([42], $svc->toggleFavorite('u', 0));
+		$this->assertSame([42], $svc->toggleFavorite('u', -5));
+		$cfg->setUserValue('u', ConfigService::APP, 'ff_favorites', 'not-json');
+		$this->assertSame([], $svc->getFavorites('u'));
+		// favorites are per-user
+		$this->assertSame([5], $svc->toggleFavorite('other', 5));
+		$this->assertSame([], $svc->getFavorites('u'));
+	}
 }

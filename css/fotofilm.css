@@ -1,7 +1,7 @@
 #fotofilm-root [hidden] { display: none !important; }
 /* Nextcloud 35 clips #content: give FotoFilm its own scroll container so the
    gallery (and infinite scroll) can actually scroll down. */
-#content.app-fotofilm { overflow-y: auto !important; overflow-x: hidden !important; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
+#content.app-fotofilm { overflow-y: auto !important; overflow-x: hidden !important; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; scrollbar-width: thin; }
 #fotofilm-root { max-width: 1180px; margin: 0 auto; padding: 20px 18px 90px; }
 #ff-gridwrap { min-height: 75vh; }
 .ff-skel { height: 150px; border-radius: 12px; background: linear-gradient(100deg, #8882 40%, #8884 50%, #8882 60%); background-size: 200% 100%; animation: ffPulse 1.4s infinite; }
@@ -95,6 +95,17 @@
 .ff-player.ff-idle #ff-gallerybtn { opacity: 0; pointer-events: none; }
 #ff-gallerybtn { transition: opacity .6s ease; }
 .ff-togrid-float { position: fixed; right: 18px; bottom: 18px; z-index: 9000; padding: 12px 20px; border-radius: 999px; font-size: 15px; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.ff-floatbar { position: fixed; right: 18px; bottom: 74px; z-index: 9000; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+.ff-floatbar button { padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.35); cursor: pointer; }
+.ff-star { position: absolute; top: 6px; right: 6px; z-index: 3; width: 32px; height: 32px; border-radius: 50%; border: 0; cursor: pointer; font-size: 18px; line-height: 1; background: rgba(0,0,0,.55); color: #fff; opacity: .8; }
+.ff-star.on { color: #ffd23f; opacity: 1; }
+.ff-grid figure:hover .ff-star, .ff-star:focus-visible { opacity: 1; }
+.ff-lightbtn { position: absolute; top: 20px; width: 46px; height: 46px; border-radius: 50%; background: rgba(0,0,0,.5); color: #fff; border: 1px solid rgba(255,255,255,.35); font-size: 22px; cursor: pointer; z-index: 3; }
+#ff-lightfav { right: 78px; }
+#ff-lightfav.on { color: #ffd23f; }
+#ff-lightdl { right: 20px; }
+#ff-mute { position: absolute; top: 18px; right: 188px; z-index: 8; width: 44px; height: 44px; border-radius: 50%; font-size: 18px; background: rgba(255,255,255,.14); color: #fff; border: 1px solid rgba(255,255,255,.3); cursor: pointer; transition: opacity .6s ease; }
+.ff-player.ff-idle #ff-mute { opacity: 0; pointer-events: none; }
 #ff-grid-sentinel { height: 1px; }
 #ff-more { margin-top: 14px; padding: 10px 22px; border-radius: 12px; }
 .ff-player.ff-idle { cursor: none; }
@@ -103,3 +114,8 @@
 .ff-lightbox { position: fixed; inset: 0; z-index: 10000; background: rgba(0,0,0,.94); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: zoom-out; }
 .ff-lightbox img { max-width: 94vw; max-height: 86vh; border-radius: 10px; }
 #ff-lightcap { color: #fff; margin-top: 12px; opacity: .85; }
+
+@media (max-width: 640px) {
+  #ff-ptitle { font-size: 15px; max-width: calc(100% - 250px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #ff-phint { display: none; }
+}

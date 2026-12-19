@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.0 — 2026-12-19
+
+- **Scroll now always works**: the app forces its own scroll container even if Nextcloud's layout or a stale stylesheet clips it, on desktop and touch; floating "▶ Film" and "⬆ Su" shortcuts appear once you scroll into the gallery
+- **Month filter**: choose a month together with album and year for both the gallery and the film (e.g. "giugno 2026")
+- **⭐ Favorites**: star photos from the grid or the lightbox (saved per Nextcloud user) and filter gallery/film with "Solo preferiti"; share links include month and favorites
+- **Lightbox upgrades**: download the full photo and swipe left/right on touch screens
+- **Player audio**: mute/unmute button (or M key) for the soundtrack
+
 ## 1.3.0 — 2026-12-19
 
 - **Infinite-scroll gallery**: the photo grid now pages through the whole selection as you scroll down (with a "Mostra altre foto" fallback button), instead of showing only the film's sampled photos; the app area now scrolls properly inside Nextcloud 35's clipped layout

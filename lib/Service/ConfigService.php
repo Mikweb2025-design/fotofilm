@@ -205,6 +205,45 @@ class ConfigService {
 		return $out;
 	}
 
+	/** @return int[] photo ids marked as favorites by this user */
+	public function getFavorites(string $uid): array {
+		$raw = (string)$this->config->getUserValue($uid, self::APP, 'ff_favorites', '[]');
+		$arr = json_decode($raw, true);
+		if (!is_array($arr)) {
+			return [];
+		}
+		$out = [];
+		foreach ($arr as $v) {
+			$id = (int)$v;
+			if ($id > 0) {
+				$out[$id] = $id;
+			}
+		}
+		return array_values($out);
+	}
+
+	/**
+	 * Add or remove a photo from the user's favorites.
+	 * @return int[] the updated list
+	 */
+	public function toggleFavorite(string $uid, int $id): array {
+		if ($id <= 0) {
+			return $this->getFavorites($uid);
+		}
+		$fav = $this->getFavorites($uid);
+		$pos = array_search($id, $fav, true);
+		if ($pos === false) {
+			$fav[] = $id;
+			if (count($fav) > 10000) {
+				$fav = array_slice($fav, -10000);
+			}
+		} else {
+			array_splice($fav, $pos, 1);
+		}
+		$this->config->setUserValue($uid, self::APP, 'ff_favorites', json_encode(array_values($fav)));
+		return array_values($fav);
+	}
+
 	public function getSid(string $uid): string {
 		return (string)$this->config->getUserValue($uid, self::APP, 'syno_sid', '');
 	}

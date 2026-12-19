@@ -36,6 +36,9 @@ class ApiController extends Controller {
 		10 => 'Halloween', 11 => 'Autunno in famiglia', 12 => 'Natale in famiglia',
 	];
 
+	private const MONTHS = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno',
+		'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+
 	public function __construct(
 		IRequest $request,
 		private IUserSession $userSession,
@@ -205,9 +208,10 @@ class ApiController extends Controller {
 
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
-	public function film(int $album = 0, int $year = 0, int $limit = 48, int $shuffle = 0): JSONResponse {
+	public function film(int $album = 0, int $year = 0, int $limit = 48, int $shuffle = 0, int $month = 0, int $favorites = 0): JSONResponse {
 		$uid = $this->uid();
 		$limit = max(6, min(120, $limit));
+		$month = max(0, min(12, $month));
 		if (!$this->cfg()->configured($uid)) {
 			return new JSONResponse($this->demoFilm($year, $limit, 'demo'));
 		}
@@ -225,11 +229,10 @@ class ApiController extends Controller {
 				// collected item list is cached locally for an hour (per user + year).
 				$items = $this->timelineItemsCached($uid, $client, $year > 0 ? $year : null);
 				$this->rememberSession($uid, $client);
-				if ($year > 0) {
-					$items = array_values(array_filter($items,
-						fn ($i) => (int)date('Y', $i['time']) === $year));
-				}
-				$total = $client->timelineTotal($year > 0 ? $year : null) ?: count($items);
+				$items = $this->filterItems($items, $year, $month, $favorites === 1, $uid);
+				$total = ($month > 0 || $favorites === 1)
+					? count($items)
+					: ($client->timelineTotal($year > 0 ? $year : null) ?: count($items));
 				$picked = SlidesBuilder::sampleEven($items, $limit);
 				if ($shuffle === 1) {
 					shuffle($picked);
@@ -241,7 +244,7 @@ class ApiController extends Controller {
 				$this->clearLoginFailures($uid);
 				return new JSONResponse([
 					'mode' => 'real',
-					'title' => 'Timeline Synology' . ($year > 0 ? ' · ' . $year : ''),
+					'title' => 'Timeline Synology' . $this->periodLabel($year, $month),
 					'slides' => $built['slides'],
 					'stats' => $built['stats'],
 					'photos' => array_map(fn ($i) => [
@@ -270,11 +273,10 @@ class ApiController extends Controller {
 			$chosen ??= $albums[0];
 			$items = $this->albumItemsCached($uid, $client, $chosen['id']);
 			$this->rememberSession($uid, $client);
-			if ($year > 0) {
-				$items = array_values(array_filter($items,
-					fn ($i) => (int)date('Y', $i['time']) === $year));
-			}
-			$total = $chosen['item_count'] > 0 ? $chosen['item_count'] : count($items);
+			$items = $this->filterItems($items, $year, $month, $favorites === 1, $uid);
+			$total = ($month > 0 || $favorites === 1)
+				? count($items)
+				: ($chosen['item_count'] > 0 ? $chosen['item_count'] : count($items));
 			$picked = SlidesBuilder::sampleEven($items, $limit);
 			$built = SlidesBuilder::build($picked, function (array $it): string {
 				return $this->urls->linkToRoute('fotofilm.api.thumb',
@@ -283,7 +285,7 @@ class ApiController extends Controller {
 			$this->clearLoginFailures($uid);
 			return new JSONResponse([
 				'mode' => 'real',
-				'title' => trim($chosen['name'] . ($year > 0 ? ' · ' . $year : '')),
+				'title' => trim($chosen['name'] . $this->periodLabel($year, $month)),
 				'slides' => $built['slides'],
 				'stats' => $built['stats'],
 				'photos' => array_map(fn ($i) => [
@@ -349,6 +351,23 @@ class ApiController extends Controller {
 	}
 
 	/** Audio files inside one of the user's folders (film playlist source). */
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	public function favoritesGet(): JSONResponse {
+		return new JSONResponse(['favorites' => $this->cfg()->getFavorites($this->uid())]);
+	}
+
+	/** Star / unstar a photo in the current user's favorites. */
+	#[NoAdminRequired]
+	public function favoriteToggle(): JSONResponse {
+		$id = (int)$this->request->getParam('id', 0);
+		if ($id <= 0) {
+			return new JSONResponse(['error' => 'Foto non valida'], Http::STATUS_BAD_REQUEST);
+		}
+		$fav = $this->cfg()->toggleFavorite($this->uid(), $id);
+		return new JSONResponse(['favorite' => in_array($id, $fav, true), 'favorites' => $fav]);
+	}
+
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
 	public function musicList(string $path = ''): JSONResponse {
@@ -517,6 +536,32 @@ class ApiController extends Controller {
 		return $out;
 	}
 
+	/**
+	 * Apply year / month / favorites filters shared by the gallery and the film.
+	 * @param array<int,array{id:int,time:int,filename:string,cache_key:string}> $items
+	 * @return array<int,array{id:int,time:int,filename:string,cache_key:string}>
+	 */
+	private function filterItems(array $items, int $year, int $month, bool $favoritesOnly, string $uid): array {
+		if ($year > 0) {
+			$items = array_values(array_filter($items, fn ($i) => (int)date('Y', $i['time']) === $year));
+		}
+		if ($month > 0) {
+			$items = array_values(array_filter($items, fn ($i) => (int)date('n', $i['time']) === $month));
+		}
+		if ($favoritesOnly) {
+			$fav = array_flip($this->cfg()->getFavorites($uid));
+			$items = array_values(array_filter($items, fn ($i) => isset($fav[(int)$i['id']])));
+		}
+		return $items;
+	}
+
+	private function periodLabel(int $year, int $month): string {
+		if ($month > 0 && $month <= 12) {
+			return ' · ' . self::MONTHS[$month - 1] . ($year > 0 ? ' ' . $year : '');
+		}
+		return $year > 0 ? ' · ' . $year : '';
+	}
+
 	/** @return array<int,array{id:int,time:int,filename:string,cache_key:string}> */
 	private function timelineItemsCached(string $uid, SynoClient $client, ?int $year): array {
 		$cache = $this->cacheFactory->createLocal('fotofilm_timeline');
@@ -547,10 +592,11 @@ class ApiController extends Controller {
 	 */
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
-	public function photos(int $album = 0, int $year = 0, int $offset = 0, int $limit = 48): JSONResponse {
+	public function photos(int $album = 0, int $year = 0, int $offset = 0, int $limit = 48, int $month = 0, int $favorites = 0): JSONResponse {
 		$uid = $this->uid();
 		$limit = max(1, min(100, $limit));
 		$offset = max(0, $offset);
+		$month = max(0, min(12, $month));
 		$mapDemo = function (array $i): array {
 			$n = $i['id'] > 100 ? $i['id'] - 100 : $i['id'];
 			$url = $this->urls->linkToRoute('fotofilm.page.demoImage', ['n' => $n]);
@@ -574,10 +620,10 @@ class ApiController extends Controller {
 				$items = $this->albumItemsCached($uid, $client, $album);
 			}
 			$this->rememberSession($uid, $client);
-			if ($year > 0) {
-				$items = array_values(array_filter($items, fn ($i) => (int)date('Y', $i['time']) === $year));
-			}
-			$total = $album === 0 ? ($client->timelineTotal($year > 0 ? $year : null) ?: count($items)) : count($items);
+			$items = $this->filterItems($items, $year, $month, $favorites === 1, $uid);
+			$total = ($album === 0 && $month === 0 && $favorites !== 1)
+				? ($client->timelineTotal($year > 0 ? $year : null) ?: count($items))
+				: count($items);
 			$this->rememberSession($uid, $client);
 			$this->clearLoginFailures($uid);
 			$slice = array_slice($items, $offset, $limit);

@@ -21,5 +21,7 @@ return [
 		['name' => 'api#musicList', 'url' => '/api/music-list', 'verb' => 'GET'],
 		['name' => 'api#musicPicker', 'url' => '/api/music-picker', 'verb' => 'GET'],
 		['name' => 'api#photos', 'url' => '/api/photos', 'verb' => 'GET'],
+		['name' => 'api#favoritesGet', 'url' => '/api/favorites', 'verb' => 'GET'],
+		['name' => 'api#favoriteToggle', 'url' => '/api/favorite', 'verb' => 'POST'],
 	],
 ];

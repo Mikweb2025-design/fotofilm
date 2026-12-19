@@ -28,6 +28,9 @@ Util::addStyle('fotofilm', 'fotofilm');
 			<label>Anno
 				<select id="ff-year"></select>
 			</label>
+			<label>Mese
+				<select id="ff-month"><option value="0">Tutti i mesi</option></select>
+			</label>
 			<button id="ff-play" class="primary ff-playbtn">▶ Guarda il film</button>
 			<button id="ff-settings-toggle" class="ff-ghostbtn">⚙️ Synology</button>
 		</div>
@@ -73,6 +76,7 @@ Util::addStyle('fotofilm', 'fotofilm');
 			</label>
 			<label class="ff-check"><input type="checkbox" id="ff-zoom"> Zoom lento</label>
 			<label class="ff-check"><input type="checkbox" id="ff-shuffle"> Ordine casuale</label>
+			<label class="ff-check"><input type="checkbox" id="ff-favonly"> ⭐ Solo preferiti</label>
 			<button type="button" id="ff-copy">🔗 Copia link film</button>
 			<button type="button" id="ff-togrid">⬇ Vedi le foto</button>
 			<span id="ff-psettings-msg" class="ff-hint"></span>
@@ -104,6 +108,10 @@ Util::addStyle('fotofilm', 'fotofilm');
 	</section>
 
 	<button type="button" id="ff-togrid-float" class="ff-togrid-float" hidden>⬇ Foto</button>
+	<div id="ff-floatbar" class="ff-floatbar" hidden>
+		<button type="button" id="ff-floatplay" title="Avvia il film">▶ Film</button>
+		<button type="button" id="ff-floatup" title="Torna in cima">⬆ Su</button>
+	</div>
 
 	<div id="ff-player" class="ff-player" hidden>
 		<audio id="ff-audio" loop preload="none"></audio>
@@ -111,10 +119,11 @@ Util::addStyle('fotofilm', 'fotofilm');
 		<div id="ff-stage"></div>
 		<div id="ff-ptitle"></div>
 		<button id="ff-gallerybtn" title="Vai alla galleria">🖼</button>
+		<button id="ff-mute" title="Silenzia (M)">🔊</button>
 		<button id="ff-shuffle-now" title="Mescola ora">🔀</button>
 		<button id="ff-exit" title="Esci (Esc)">✕</button>
 		<div id="ff-paused">⏸</div>
-		<div id="ff-phint">Spazio = pausa · ← → = scorri · Esc = chiudi</div>
+		<div id="ff-phint">Spazio = pausa · ← → = scorri · M = audio · Esc = chiudi</div>
 	</div>
 
 	<div id="ff-picker" class="ff-picker" hidden>
@@ -134,6 +143,8 @@ Util::addStyle('fotofilm', 'fotofilm');
 	</div>
 
 	<div id="ff-lightbox" class="ff-lightbox" hidden>
+		<button id="ff-lightfav" class="ff-lightbtn" title="Aggiungi ai preferiti">☆</button>
+		<button id="ff-lightdl" class="ff-lightbtn" title="Scarica foto">⬇</button>
 		<button id="ff-lightprev" class="ff-lightnav ff-lightnav--prev" title="Foto precedente">‹</button>
 		<img id="ff-lightimg" alt="">
 		<button id="ff-lightnext" class="ff-lightnav ff-lightnav--next" title="Foto successiva">›</button>
