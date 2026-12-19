@@ -40,7 +40,7 @@ class SynoClientTest extends TestCase {
 				if ($failLogin) {
 					return ['body' => json_encode(['success' => false, 'error' => ['code' => 403]]), 'status' => 200];
 				}
-				return ['body' => json_encode(['success' => true, 'data' => ['sid' => 'SID-TEST-1']]), 'status' => 200];
+				return ['body' => json_encode(['success' => true, 'data' => ['sid' => 'SID-TEST-1', 'did' => 'DID-9']]), 'status' => 200];
 			}
 			if ($api === 'SYNO.Foto.Browse.Album') {
 				return ['body' => json_encode(['success' => true, 'data' => ['list' => [
@@ -158,6 +158,26 @@ class SynoClientTest extends TestCase {
 		$this->assertSame(4, $client->timelineTotal(2026));
 		$this->assertSame(11, $client->timelineTotal());
 		$this->assertSame(0, $client->timelineTotal(2024));
+	}
+
+	public function testLoginReturnsAndReusesDeviceId(): void {
+		$seen = [];
+		$first = new SynoClient($this->httpStub(), 'nas.example', 5000, 'u', 'p',
+			$this->fakeTransport($seen));
+		$first->albums();
+		$this->assertSame('DID-9', $first->knownDid());
+
+		$seen2 = [];
+		$second = new SynoClient($this->httpStub(), 'nas.example', 5000, 'u', 'p',
+			$this->fakeTransport($seen2), null, 'DID-9');
+		$second->albums();
+		$sentDid = null;
+		foreach ($seen2 as $r) {
+			if (($r['options']['form_params']['api'] ?? '') === 'SYNO.API.Auth') {
+				$sentDid = $r['options']['form_params']['device_id'] ?? null;
+			}
+		}
+		$this->assertSame('DID-9', $sentDid);
 	}
 
 	public function testBaseUrlSchemes(): void {

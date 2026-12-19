@@ -16,7 +16,15 @@ use OCP\IConfig;
 class ConfigService {
 	public const APP = 'fotofilm';
 
-	public function __construct(private IConfig $config) {
+	/** @var null|callable():int */
+	private $clock;
+
+	public function __construct(private IConfig $config, ?callable $clock = null) {
+		$this->clock = $clock;
+	}
+
+	private function now(): int {
+		return $this->clock !== null ? (int)($this->clock)() : time();
 	}
 
 	/** @return array{host:string,port:int,user:string,pass:string} */
@@ -75,7 +83,44 @@ class ConfigService {
 			$this->config->setUserValue($uid, self::APP, 'syno_pass', $pass);
 		}
 		$this->config->deleteUserValue($uid, self::APP, 'syno_sid');
+		$this->config->deleteUserValue($uid, self::APP, 'syno_did');
+		$this->clearLoginFailures($uid);
 		return null;
+	}
+
+	public function getDid(string $uid): string {
+		return (string)$this->config->getUserValue($uid, self::APP, 'syno_did', '');
+	}
+
+	public function setDid(string $uid, string $did): void {
+		$this->config->setUserValue($uid, self::APP, 'syno_did', $did);
+	}
+
+	/**
+	 * Anti-autoblock backoff: after a failed DSM login the app waits before
+	 * retrying (30s for the first strikes, 5min from the third). Page loads
+	 * must never hammer DSM with failing logins — DSM autoblocks the source
+	 * IP after a handful of failures.
+	 */
+	public function loginBackoffSeconds(string $uid): int {
+		$count = (int)$this->config->getUserValue($uid, self::APP, 'syno_fail_count', '0');
+		$at = (int)$this->config->getUserValue($uid, self::APP, 'syno_fail_at', '0');
+		if ($count <= 0 || $at <= 0) {
+			return 0;
+		}
+		$wait = $count >= 3 ? 300 : 30;
+		return max(0, $at + $wait - $this->now());
+	}
+
+	public function recordLoginFailure(string $uid): void {
+		$count = (int)$this->config->getUserValue($uid, self::APP, 'syno_fail_count', '0');
+		$this->config->setUserValue($uid, self::APP, 'syno_fail_count', (string)($count + 1));
+		$this->config->setUserValue($uid, self::APP, 'syno_fail_at', (string)$this->now());
+	}
+
+	public function clearLoginFailures(string $uid): void {
+		$this->config->deleteUserValue($uid, self::APP, 'syno_fail_count');
+		$this->config->deleteUserValue($uid, self::APP, 'syno_fail_at');
 	}
 
 	public function getSid(string $uid): string {

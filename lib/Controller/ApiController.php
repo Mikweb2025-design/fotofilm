@@ -54,14 +54,40 @@ class ApiController extends Controller {
 	private function client(string $uid): SynoClient {
 		$c = $this->cfg()->get($uid);
 		return new SynoClient($this->http, $c['host'], $c['port'], $c['user'], $c['pass'],
-			null, $this->cfg()->getSid($uid));
+			null, $this->cfg()->getSid($uid), $this->cfg()->getDid($uid));
 	}
 
-	private function rememberSid(string $uid, SynoClient $client): void {
+	private function rememberSession(string $uid, SynoClient $client): void {
+		$cfg = $this->cfg();
 		$sid = $client->knownSid();
 		if ($sid !== null && $sid !== '') {
-			$this->cfg()->setSid($uid, $sid);
+			$cfg->setSid($uid, $sid);
 		}
+		$did = $client->knownDid();
+		if ($did !== null && $did !== '') {
+			$cfg->setDid($uid, $did);
+		}
+	}
+
+	/** Anti-autoblock pause message, or null when a DSM login may be attempted. */
+	private function backoffMessage(string $uid): ?string {
+		$seconds = $this->cfg()->loginBackoffSeconds($uid);
+		if ($seconds <= 0) {
+			return null;
+		}
+		return "Login Synology in pausa per {$seconds}s dopo tentativi falliti (protezione anti-blocco DSM): "
+			. 'controlla la password DSM in ⚙️ Synology. L\'app non ritenta automaticamente, '
+			. 'così il tuo IP non finisce nel blocco automatico di DSM.';
+	}
+
+	private function noteLoginFailure(string $uid, \Throwable $e): void {
+		if (str_contains($e->getMessage(), 'Login Synology fallito')) {
+			$this->cfg()->recordLoginFailure($uid);
+		}
+	}
+
+	private function clearLoginFailures(string $uid): void {
+		$this->cfg()->clearLoginFailures($uid);
 	}
 
 	#[NoAdminRequired]
@@ -75,10 +101,14 @@ class ApiController extends Controller {
 			return new JSONResponse($base + ['mode' => 'demo', 'reachable' => false,
 				'message' => 'Nessun NAS collegato: stai guardando il film demo. Aggiungi il tuo Synology nelle impostazioni qui sopra.']);
 		}
+		$backoff = $this->backoffMessage($uid);
+		if ($backoff !== null) {
+			return new JSONResponse($base + ['mode' => 'demo', 'reachable' => false, 'message' => $backoff]);
+		}
 		try {
 			$client = $this->client($uid);
 			$albums = $client->albums();
-			$this->rememberSid($uid, $client);
+			$this->rememberSession($uid, $client);
 			$normal = count(array_filter($albums, fn ($a) => $a['type'] === 'normal'));
 			$timeline = $client->timelineTotal();
 			$message = 'Synology Photos collegato: ' . $normal . ' album';
@@ -86,10 +116,12 @@ class ApiController extends Controller {
 				$message .= ' · Timeline con ' . $timeline . ' foto';
 			}
 			$message .= '.';
+			$this->clearLoginFailures($uid);
 			return new JSONResponse($base + ['mode' => 'real', 'reachable' => true,
 				'albums' => count($albums),
 				'message' => $message]);
 		} catch (\Throwable $e) {
+			$this->noteLoginFailure($uid, $e);
 			$this->logger->warning('FotoFilm: NAS non raggiungibile', ['exception' => $e]);
 			return new JSONResponse($base + ['mode' => 'demo', 'reachable' => false,
 				'message' => 'NAS non raggiungibile dal server (' . $this->short($e->getMessage()) . '). '
@@ -115,16 +147,22 @@ class ApiController extends Controller {
 		if (!$this->cfg()->configured($uid)) {
 			return new JSONResponse(['mode' => 'demo', 'albums' => $this->demoAlbums()]);
 		}
+		$backoff = $this->backoffMessage($uid);
+		if ($backoff !== null) {
+			return new JSONResponse(['mode' => 'demo', 'albums' => $this->demoAlbums(), 'message' => $backoff]);
+		}
 		try {
 			$client = $this->client($uid);
 			$albums = array_values(array_filter($client->albums(), fn ($a) => $a['type'] === 'normal'));
-			$this->rememberSid($uid, $client);
+			$this->rememberSession($uid, $client);
 			usort($albums, fn ($a, $b) => $b['item_count'] <=> $a['item_count']);
 			$timeline = ['id' => 0, 'name' => 'Timeline — tutte le foto',
 				'item_count' => $client->timelineTotal(), 'type' => 'timeline'];
 			// Timeline first: most libraries live in folders (MobileBackup), not in hand-made albums.
+			$this->clearLoginFailures($uid);
 			return new JSONResponse(['mode' => 'real', 'albums' => [$timeline, ...$albums]]);
 		} catch (\Throwable $e) {
+			$this->noteLoginFailure($uid, $e);
 			$this->logger->warning('FotoFilm: album non caricati', ['exception' => $e]);
 			return new JSONResponse(['mode' => 'demo', 'albums' => $this->demoAlbums(),
 				'message' => $this->short($e->getMessage())]);
@@ -139,12 +177,18 @@ class ApiController extends Controller {
 		if (!$this->cfg()->configured($uid)) {
 			return new JSONResponse($this->demoFilm($year, $limit, 'demo'));
 		}
+		$backoff = $this->backoffMessage($uid);
+		if ($backoff !== null) {
+			$r = $this->demoFilm($year, $limit, 'demo:backoff');
+			$r['message'] = $backoff;
+			return new JSONResponse($r);
+		}
 		try {
 			$client = $this->client($uid);
 			if ($album === 0) {
 				// Timeline: whole library from the folder tree (no hand-made albums needed)
 				$items = $client->timelineItems(1500, $year > 0 ? $year : null);
-				$this->rememberSid($uid, $client);
+				$this->rememberSession($uid, $client);
 				if ($year > 0) {
 					$items = array_values(array_filter($items,
 						fn ($i) => (int)date('Y', $i['time']) === $year));
@@ -155,6 +199,7 @@ class ApiController extends Controller {
 					return $this->urls->linkToRoute('fotofilm.api.thumb',
 						['id' => $it['id'], 'ck' => $it['cache_key'], 'size' => 'xl']);
 				}, $total);
+				$this->clearLoginFailures($uid);
 				return new JSONResponse([
 					'mode' => 'real',
 					'title' => 'Timeline Synology' . ($year > 0 ? ' · ' . $year : ''),
@@ -172,7 +217,7 @@ class ApiController extends Controller {
 				]);
 			}
 			$albums = array_values(array_filter($client->albums(), fn ($a) => $a['type'] === 'normal'));
-			$this->rememberSid($uid, $client);
+			$this->rememberSession($uid, $client);
 			if ($albums === []) {
 				return new JSONResponse($this->demoFilm($year, $limit, 'demo:noalbums'));
 			}
@@ -185,7 +230,7 @@ class ApiController extends Controller {
 			}
 			$chosen ??= $albums[0];
 			$items = $client->albumItems($chosen['id']);
-			$this->rememberSid($uid, $client);
+			$this->rememberSession($uid, $client);
 			if ($year > 0) {
 				$items = array_values(array_filter($items,
 					fn ($i) => (int)date('Y', $i['time']) === $year));
@@ -196,6 +241,7 @@ class ApiController extends Controller {
 				return $this->urls->linkToRoute('fotofilm.api.thumb',
 					['id' => $it['id'], 'ck' => $it['cache_key'], 'size' => 'xl']);
 			}, $total);
+			$this->clearLoginFailures($uid);
 			return new JSONResponse([
 				'mode' => 'real',
 				'title' => trim($chosen['name'] . ($year > 0 ? ' · ' . $year : '')),
@@ -212,6 +258,7 @@ class ApiController extends Controller {
 				], $picked),
 			]);
 		} catch (\Throwable $e) {
+			$this->noteLoginFailure($uid, $e);
 			$this->logger->warning('FotoFilm: film non creato dal NAS', ['exception' => $e]);
 			$r = $this->demoFilm($year, $limit, 'demo:error');
 			$r['message'] = 'NAS non raggiungibile: ' . $this->short($e->getMessage());
@@ -226,15 +273,21 @@ class ApiController extends Controller {
 		if (!preg_match('/^\d+_\d+$/', $ck)) {
 			return new JSONResponse(['error' => 'cache_key non valido'], Http::STATUS_BAD_REQUEST);
 		}
+		$backoff = $this->backoffMessage($uid);
+		if ($backoff !== null) {
+			return new JSONResponse(['error' => $backoff], Http::STATUS_SERVICE_UNAVAILABLE);
+		}
 		try {
 			$client = $this->client($uid);
 			$bytes = $client->thumbnailBytes($id, $ck, $size === 'm' ? 'm' : 'xl');
-			$this->rememberSid($uid, $client);
+			$this->rememberSession($uid, $client);
+			$this->clearLoginFailures($uid);
 			$r = new DataDisplayResponse($bytes);
 			$r->addHeader('Content-Type', 'image/jpeg');
 			$r->addHeader('Cache-Control', 'private, max-age=86400');
 			return $r;
 		} catch (\Throwable $e) {
+			$this->noteLoginFailure($uid, $e);
 			$this->logger->warning('FotoFilm: anteprima fallita', ['exception' => $e]);
 			return new JSONResponse(['error' => $this->short($e->getMessage())], Http::STATUS_BAD_GATEWAY);
 		}

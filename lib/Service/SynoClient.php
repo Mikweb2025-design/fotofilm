@@ -21,6 +21,7 @@ class SynoClient {
 	/** @var null|callable(string,string,array):array{body:string,status:int} */
 	private $transport;
 	private ?string $sid = null;
+	private ?string $did = null;
 	/** @var array<string,array{maxVersion:int}> */
 	private array $apiInfo = [];
 
@@ -35,9 +36,11 @@ class SynoClient {
 		private string $pass,
 		?callable $transport = null,
 		private ?string $knownSid = null,
+		?string $knownDid = null,
 	) {
 		$this->transport = $transport;
 		$this->sid = ($knownSid !== null && $knownSid !== '') ? $knownSid : null;
+		$this->did = ($knownDid !== null && $knownDid !== '') ? $knownDid : null;
 	}
 
 	public function baseUrl(): string {
@@ -48,6 +51,10 @@ class SynoClient {
 
 	public function knownSid(): ?string {
 		return $this->sid;
+	}
+
+	public function knownDid(): ?string {
+		return $this->did;
 	}
 
 	/**
@@ -89,7 +96,7 @@ class SynoClient {
 		if ($this->sid !== null) {
 			return $this->sid;
 		}
-		$r = $this->request('POST', $this->baseUrl() . '/entry.cgi', ['form_params' => [
+		$form = [
 			'api' => 'SYNO.API.Auth',
 			'version' => $this->version('SYNO.API.Auth', 3),
 			'method' => 'login',
@@ -99,19 +106,26 @@ class SynoClient {
 			'format' => 'sid',
 			'enable_device_token' => 'yes',
 			'device_name' => 'fotofilm-nextcloud',
-		]]);
+		];
+		if ($this->did !== null) {
+			$form['device_id'] = $this->did; // trusted-device token from a previous login
+		}
+		$r = $this->request('POST', $this->baseUrl() . '/entry.cgi', ['form_params' => $form]);
 		$data = json_decode($r['body'], true);
 		if (!is_array($data) || empty($data['success'])) {
 			$code = (int)($data['error']['code'] ?? 0);
 			$hint = match ($code) {
 				400 => 'credenziali DSM errate',
 				403 => 'DSM chiede il codice 2FA: accedi prima da DSM e ricorda questo dispositivo, oppure usa un utente senza 2FA',
-				407 => 'IP bloccato da DSM (autoblock)',
+				407 => 'IP bloccato da DSM (blocco automatico per troppi tentativi): sblocca questo IP in DSM (Pannello di controllo → Sicurezza → Blocco automatico) oppure attendi lo sblocco automatico, poi controlla la password salvata in ⚙️ Synology',
 				default => 'login rifiutato dal DSM',
 			};
 			throw new \RuntimeException("Login Synology fallito (errore $code: $hint)");
 		}
 		$this->sid = (string)$data['data']['sid'];
+		if (!empty($data['data']['did'])) {
+			$this->did = (string)$data['data']['did'];
+		}
 		return $this->sid;
 	}
 

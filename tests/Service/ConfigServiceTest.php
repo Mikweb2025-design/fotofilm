@@ -1,0 +1,82 @@
+<?php
+
+declare(strict_types=1);
+/**
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\FotoFilm\Tests\Service;
+
+use OCA\FotoFilm\Service\ConfigService;
+use OCA\FotoFilm\Tests\TestCase;
+use OCP\IConfig;
+
+class ArrayConfig implements IConfig {
+	/** @var array<string,array<string,array<string,string>>> */
+	public array $data = [];
+
+	public function getUserValue(string $userId, string $appName, string $key, ?string $default = null): ?string {
+		return $this->data[$userId][$appName][$key] ?? $default;
+	}
+
+	public function setUserValue(string $userId, string $appName, string $key, string $value): void {
+		$this->data[$userId][$appName][$key] = $value;
+	}
+
+	public function deleteUserValue(string $userId, string $appName, string $key): void {
+		unset($this->data[$userId][$appName][$key]);
+	}
+}
+
+class ConfigServiceTest extends TestCase {
+	public function testLoginBackoffWindows(): void {
+		$now = 1000;
+		$svc = new ConfigService(new ArrayConfig(), function () use (&$now) {
+			return $now;
+		});
+		$this->assertSame(null, $svc->save('u', 'nas.example', 5000, 'Samuel', 'pw'));
+		$this->assertSame(0, $svc->loginBackoffSeconds('u'));
+
+		// 1st failure: 30s pause, then free again
+		$svc->recordLoginFailure('u');
+		$this->assertSame(30, $svc->loginBackoffSeconds('u'));
+		$now += 29;
+		$this->assertSame(1, $svc->loginBackoffSeconds('u'));
+		$now += 2;
+
+		// 3rd strike: 5 minutes
+		$svc->recordLoginFailure('u');
+		$svc->recordLoginFailure('u');
+		$this->assertSame(300, $svc->loginBackoffSeconds('u'));
+
+		// a success clears everything
+		$svc->clearLoginFailures('u');
+		$this->assertSame(0, $svc->loginBackoffSeconds('u'));
+
+		// saving new settings also resets the failure state
+		$svc->recordLoginFailure('u');
+		$this->assertSame(30, $svc->loginBackoffSeconds('u'));
+		$this->assertSame(null, $svc->save('u', 'nas.example', 5000, 'Samuel', 'pw2'));
+		$this->assertSame(0, $svc->loginBackoffSeconds('u'));
+	}
+
+	public function testSettingsRoundTripAndDid(): void {
+		$svc = new ConfigService(new ArrayConfig());
+		$this->assertSame(null, $svc->save('u', 'https://nas.example:5001', 5000, 'Samuel', 'secret'));
+		$c = $svc->get('u');
+		$this->assertSame('nas.example', $c['host']);
+		$this->assertSame(5001, $c['port']);
+		$this->assertSame('Samuel', $c['user']);
+		$this->assertSame('secret', $c['pass']);
+
+		// empty password on re-save keeps the stored one
+		$this->assertSame(null, $svc->save('u', 'nas.example', 5001, 'Samuel', ''));
+		$this->assertSame('secret', $svc->get('u')['pass']);
+
+		$svc->setDid('u', 'DID-42');
+		$this->assertSame('DID-42', $svc->getDid('u'));
+		// saving settings clears the trusted-device id as well
+		$this->assertSame(null, $svc->save('u', 'nas.example', 5000, 'Samuel', ''));
+		$this->assertSame('', $svc->getDid('u'));
+	}
+}

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.3 — 2026-12-19
+
+- **Anti-autoblock backoff**: after a failed DSM login FotoFilm pauses retries (30s, then 5min from the third strike) and says so in the UI, instead of hammering DSM on every page load until DSM autoblocks the source IP (error 407)
+- Reuses the DSM trusted-device id (`did`) across logins
+- Clearer message for DSM error 407 with the unblock path
+
 ## 1.0.2 — 2026-12-19
 
 - **Timeline mode** (new default entry): libraries without hand-made albums now work — photos are read from the Synology folder tree (e.g. `/MobileBackup/2026/2026-12`), newest first, with year pruning; the status line reports the timeline photo count
