@@ -41,7 +41,8 @@ class SynoClient {
 	}
 
 	public function baseUrl(): string {
-		$scheme = $this->port === 5001 ? 'https' : 'http';
+		// 5001 = DSM HTTPS, 443 = QuickConnect relay / reverse proxy HTTPS
+		$scheme = in_array($this->port, [443, 5001], true) ? 'https' : 'http';
 		return $scheme . '://' . $this->host . ':' . $this->port . '/webapi';
 	}
 
@@ -171,11 +172,45 @@ class SynoClient {
 	 * @return array<int,array{id:int,time:int,filename:string,cache_key:string}>
 	 */
 	public function albumItems(int $albumId, int $max = 1000): array {
+		return $this->pagedItems(['album_id' => $albumId], $max);
+	}
+
+	/**
+	 * Map a raw Browse.Item list to photo items (videos skipped, items
+	 * without a thumbnail cache_key skipped).
+	 * @param array<int,mixed> $list
+	 * @return array<int,array{id:int,time:int,filename:string,cache_key:string}>
+	 */
+	private static function mapItems(array $list): array {
+		$out = [];
+		foreach ($list as $it) {
+			if (!is_array($it)) {
+				continue;
+			}
+			$ck = (string)($it['additional']['thumbnail']['cache_key'] ?? '');
+			if (($it['type'] ?? 'photo') === 'video' || $ck === '') {
+				continue;
+			}
+			$out[] = [
+				'id' => (int)$it['id'],
+				'time' => (int)($it['time'] ?? 0),
+				'filename' => (string)($it['filename'] ?? ''),
+				'cache_key' => $ck,
+			];
+		}
+		return $out;
+	}
+
+	/**
+	 * Paged Browse.Item list with either album_id or folder_id.
+	 * @param array<string,mixed> $scope
+	 * @return array<int,array{id:int,time:int,filename:string,cache_key:string}>
+	 */
+	private function pagedItems(array $scope, int $max): array {
 		$out = [];
 		$offset = 0;
 		while (count($out) < $max) {
-			$d = $this->call('SYNO.Foto.Browse.Item', 'list', [
-				'album_id' => $albumId,
+			$d = $this->call('SYNO.Foto.Browse.Item', 'list', $scope + [
 				'offset' => $offset,
 				'limit' => 500,
 				'additional' => ['thumbnail', 'resolution', 'orientation'],
@@ -186,18 +221,7 @@ class SynoClient {
 			if ($list === []) {
 				break;
 			}
-			foreach ($list as $it) {
-				$ck = (string)($it['additional']['thumbnail']['cache_key'] ?? '');
-				if (($it['type'] ?? 'photo') === 'video' || $ck === '') {
-					continue; // film = photos only; no cache_key, no thumbnail
-				}
-				$out[] = [
-					'id' => (int)$it['id'],
-					'time' => (int)($it['time'] ?? 0),
-					'filename' => (string)($it['filename'] ?? ''),
-					'cache_key' => $ck,
-				];
-			}
+			$out = array_merge($out, self::mapItems($list));
 			$offset += count($list);
 			if (count($list) < 500) {
 				break;
@@ -205,6 +229,86 @@ class SynoClient {
 		}
 		usort($out, fn ($a, $b) => $a['time'] <=> $b['time']);
 		return $out;
+	}
+
+	/** @return array<int,array{id:int,name:string}> */
+	private function childFolders(int $folderId): array {
+		$out = [];
+		$offset = 0;
+		do {
+			$d = $this->call('SYNO.Foto.Browse.Folder', 'list',
+				['id' => $folderId, 'offset' => $offset, 'limit' => 100]);
+			$list = is_array($d['list'] ?? null) ? $d['list'] : [];
+			foreach ($list as $f) {
+				$out[] = ['id' => (int)$f['id'], 'name' => (string)($f['name'] ?? '')];
+			}
+			$offset += count($list);
+		} while (count($list) === 100);
+		usort($out, fn ($a, $b) => strcmp($b['name'], $a['name'])); // newest names first
+		return $out;
+	}
+
+	/** Does a folder path belong to $year? Year segments look like 2026 or 2026-12. */
+	private static function folderMatchesYear(string $name, ?int $year): bool {
+		if ($year === null) {
+			return true;
+		}
+		foreach (explode('/', $name) as $segment) {
+			if (preg_match('/^((?:19|20)\d{2})(?:-\d{2})?$/', $segment, $m) && (int)$m[1] !== $year) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Timeline/library items by walking the Personal Space folder tree
+	 * (e.g. /MobileBackup/2026/2026-12), newest folders first. Bounded:
+	 * at most $max photos, at most 600 folders visited. Optional $year
+	 * prunes whole subtrees whose path carries a different year segment.
+	 * @return array<int,array{id:int,time:int,filename:string,cache_key:string}>
+	 */
+	public function timelineItems(int $max = 1000, ?int $year = null): array {
+		$rootsData = $this->call('SYNO.Foto.Browse.Folder', 'list_parents');
+		$roots = [];
+		foreach ((is_array($rootsData['list'] ?? null) ? $rootsData['list'] : []) as $f) {
+			$roots[] = ['id' => (int)$f['id'], 'name' => (string)($f['name'] ?? '')];
+		}
+		usort($roots, fn ($a, $b) => strcmp($b['name'], $a['name']));
+		$queue = $roots;
+		$out = [];
+		$visited = 0;
+		while ($queue !== [] && count($out) < $max && $visited < 600) {
+			$folder = array_shift($queue);
+			$visited++;
+			if (!self::folderMatchesYear($folder['name'], $year)) {
+				continue;
+			}
+			$out = array_merge($out, $this->pagedItems(['folder_id' => $folder['id']], $max - count($out)));
+			foreach ($this->childFolders($folder['id']) as $child) {
+				$queue[] = $child;
+			}
+		}
+		usort($out, fn ($a, $b) => $a['time'] <=> $b['time']);
+		return $out;
+	}
+
+	/** Total timeline photos (optionally for one year) from Browse.Timeline sections. */
+	public function timelineTotal(?int $year = null): int {
+		try {
+			$d = $this->call('SYNO.Foto.Browse.Timeline', 'get');
+		} catch (\Throwable) {
+			return 0;
+		}
+		$total = 0;
+		foreach ((is_array($d['section'] ?? null) ? $d['section'] : []) as $section) {
+			foreach ((is_array($section['list'] ?? null) ? $section['list'] : []) as $day) {
+				if ($year === null || (int)($day['year'] ?? 0) === $year) {
+					$total += (int)($day['item_count'] ?? 0);
+				}
+			}
+		}
+		return $total;
 	}
 
 	/** Raw JPEG/PNG bytes of one thumbnail, proxied from the NAS. */

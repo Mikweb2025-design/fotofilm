@@ -41,6 +41,14 @@ php occ config:system:set allow_local_remote_servers --value=true
 The NAS password is stored per Nextcloud user, kept on the server, and
 never sent back to the browser.
 
+## No albums?
+
+Many libraries have no hand-made albums at all — everything lives in the
+folder tree (e.g. `/MobileBackup/2026/2026-12`). FotoFilm lists a
+**Timeline — tutte le foto** entry first and builds the film from those
+folders (newest first, optional year filter). The status line reports how
+many timeline photos were found.
+
 ## Test
 
 ```sh

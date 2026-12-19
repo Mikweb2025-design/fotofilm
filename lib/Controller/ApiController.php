@@ -79,9 +79,16 @@ class ApiController extends Controller {
 			$client = $this->client($uid);
 			$albums = $client->albums();
 			$this->rememberSid($uid, $client);
+			$normal = count(array_filter($albums, fn ($a) => $a['type'] === 'normal'));
+			$timeline = $client->timelineTotal();
+			$message = 'Synology Photos collegato: ' . $normal . ' album';
+			if ($timeline > 0) {
+				$message .= ' · Timeline con ' . $timeline . ' foto';
+			}
+			$message .= '.';
 			return new JSONResponse($base + ['mode' => 'real', 'reachable' => true,
 				'albums' => count($albums),
-				'message' => 'Synology Photos collegato: ' . count($albums) . ' album trovati.']);
+				'message' => $message]);
 		} catch (\Throwable $e) {
 			$this->logger->warning('FotoFilm: NAS non raggiungibile', ['exception' => $e]);
 			return new JSONResponse($base + ['mode' => 'demo', 'reachable' => false,
@@ -92,7 +99,7 @@ class ApiController extends Controller {
 	}
 
 	#[NoAdminRequired]
-	public function settings(string $host = '', int $port = 5000, string $user = '', string $pass = ''): JSONResponse {
+	public function settings(string $host = '', int $port = 5000, string $user = '', #[SensitiveParameter] string $pass = ''): JSONResponse {
 		$uid = $this->uid();
 		$err = $this->cfg()->save($uid, $host, $port, $user, $pass);
 		if ($err !== null) {
@@ -113,7 +120,10 @@ class ApiController extends Controller {
 			$albums = array_values(array_filter($client->albums(), fn ($a) => $a['type'] === 'normal'));
 			$this->rememberSid($uid, $client);
 			usort($albums, fn ($a, $b) => $b['item_count'] <=> $a['item_count']);
-			return new JSONResponse(['mode' => 'real', 'albums' => $albums]);
+			$timeline = ['id' => 0, 'name' => 'Timeline — tutte le foto',
+				'item_count' => $client->timelineTotal(), 'type' => 'timeline'];
+			// Timeline first: most libraries live in folders (MobileBackup), not in hand-made albums.
+			return new JSONResponse(['mode' => 'real', 'albums' => [$timeline, ...$albums]]);
 		} catch (\Throwable $e) {
 			$this->logger->warning('FotoFilm: album non caricati', ['exception' => $e]);
 			return new JSONResponse(['mode' => 'demo', 'albums' => $this->demoAlbums(),
@@ -131,6 +141,36 @@ class ApiController extends Controller {
 		}
 		try {
 			$client = $this->client($uid);
+			if ($album === 0) {
+				// Timeline: whole library from the folder tree (no hand-made albums needed)
+				$items = $client->timelineItems(1500, $year > 0 ? $year : null);
+				$this->rememberSid($uid, $client);
+				if ($year > 0) {
+					$items = array_values(array_filter($items,
+						fn ($i) => (int)date('Y', $i['time']) === $year));
+				}
+				$total = $client->timelineTotal($year > 0 ? $year : null) ?: count($items);
+				$picked = SlidesBuilder::sampleEven($items, $limit);
+				$built = SlidesBuilder::build($picked, function (array $it): string {
+					return $this->urls->linkToRoute('fotofilm.api.thumb',
+						['id' => $it['id'], 'ck' => $it['cache_key'], 'size' => 'xl']);
+				}, $total);
+				return new JSONResponse([
+					'mode' => 'real',
+					'title' => 'Timeline Synology' . ($year > 0 ? ' · ' . $year : ''),
+					'slides' => $built['slides'],
+					'stats' => $built['stats'],
+					'photos' => array_map(fn ($i) => [
+						'id' => $i['id'],
+						'label' => $i['filename'],
+						'date' => date('j/n/Y', $i['time']),
+						'thumb' => $this->urls->linkToRoute('fotofilm.api.thumb',
+							['id' => $i['id'], 'ck' => $i['cache_key'], 'size' => 'm']),
+						'full' => $this->urls->linkToRoute('fotofilm.api.thumb',
+							['id' => $i['id'], 'ck' => $i['cache_key'], 'size' => 'xl']),
+					], $picked),
+				]);
+			}
 			$albums = array_values(array_filter($client->albums(), fn ($a) => $a['type'] === 'normal'));
 			$this->rememberSid($uid, $client);
 			if ($albums === []) {

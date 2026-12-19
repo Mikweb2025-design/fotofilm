@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.2 — 2026-12-19
+
+- **Timeline mode** (new default entry): libraries without hand-made albums now work — photos are read from the Synology folder tree (e.g. `/MobileBackup/2026/2026-12`), newest first, with year pruning; the status line reports the timeline photo count
+
+## 1.0.1 — 2026-12-19
+
+- HTTPS scheme also for port 443 (QuickConnect relay / reverse proxy)
+- NAS password marked sensitive so it never appears in Nextcloud stack traces/logs
+
 ## 1.0.0 — 2026-12-19
 
 - First release: Synology Photos albums streamed into Nextcloud
