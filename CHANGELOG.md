@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.0 — 2026-12-20
+
+- **✨ Highlights reel**: a second play button builds the short director's cut of the year instead of an even sample — your favourites first, then the best shot of each busy day, the only photo of rare days and the sharpest frames, always with one moment per month so the story stays complete. The player captions say why each shot earned its place (★ preferita, ✦ giorno intenso, unico scatto del giorno, ✦ alta definizione). Works in demo mode too, and share links can carry `highlights=1`.
+
 ## 1.4.0 — 2026-12-19
 
 - **Scroll now always works**: the app forces its own scroll container even if Nextcloud's layout or a stale stylesheet clips it, on desktop and touch; floating "▶ Film" and "⬆ Su" shortcuts appear once you scroll into the gallery

@@ -5,7 +5,9 @@
 FotoFilm connects a Synology NAS (DSM 7+) to Nextcloud, streams album
 thumbnails on demand, and turns an album + year into a fullscreen family
 film: month chapters, slow Ken Burns zooms, an end-card with your photo
-year in numbers. Works on the TV browser (TV mode) and in the photo grid below
+year in numbers. The **✨ Highlights** button plays a short director's cut
+instead: favourites, the best shot of busy days, rare one-photo days and the
+sharpest frames — one per month, with the reason in every caption. Works on the TV browser (TV mode) and in the photo grid below
 the player. If the NAS is not configured or cannot be reached from the
 Nextcloud server, FotoFilm honestly plays a built-in demo film and explains
 why, instead of showing a broken page.

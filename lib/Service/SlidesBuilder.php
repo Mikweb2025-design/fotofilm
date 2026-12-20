@@ -63,6 +63,7 @@ class SlidesBuilder {
 				'cache_key' => $it['cache_key'] ?? '',
 				'caption' => (int)$dt->format('j') . ' ' . self::MONTHS_IT[(int)$dt->format('n')] . ' ' . $dt->format('Y'),
 				'label' => $it['filename'] ?? '',
+				'why' => $it['why'] ?? [],
 			];
 		}
 		$stats = self::stats($items, $months, $days, $total);

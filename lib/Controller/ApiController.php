@@ -9,6 +9,7 @@ namespace OCA\FotoFilm\Controller;
 
 use OCA\FotoFilm\AppInfo\Application;
 use OCA\FotoFilm\Service\ConfigService;
+use OCA\FotoFilm\Service\Highlights;
 use OCA\FotoFilm\Service\SlidesBuilder;
 use OCA\FotoFilm\Service\SynoClient;
 use OCP\AppFramework\Controller;
@@ -208,16 +209,16 @@ class ApiController extends Controller {
 
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
-	public function film(int $album = 0, int $year = 0, int $limit = 48, int $shuffle = 0, int $month = 0, int $favorites = 0): JSONResponse {
+	public function film(int $album = 0, int $year = 0, int $limit = 48, int $shuffle = 0, int $month = 0, int $favorites = 0, int $highlights = 0): JSONResponse {
 		$uid = $this->uid();
 		$limit = max(6, min(120, $limit));
 		$month = max(0, min(12, $month));
 		if (!$this->cfg()->configured($uid)) {
-			return new JSONResponse($this->demoFilm($year, $limit, 'demo'));
+			return new JSONResponse($this->demoFilm($year, $limit, 'demo', $highlights));
 		}
 		$backoff = $this->backoffMessage($uid);
 		if ($backoff !== null) {
-			$r = $this->demoFilm($year, $limit, 'demo:backoff');
+			$r = $this->demoFilm($year, $limit, 'demo:backoff', $highlights);
 			$r['message'] = $backoff;
 			return new JSONResponse($r);
 		}
@@ -233,7 +234,9 @@ class ApiController extends Controller {
 				$total = ($month > 0 || $favorites === 1)
 					? count($items)
 					: ($client->timelineTotal($year > 0 ? $year : null) ?: count($items));
-				$picked = SlidesBuilder::sampleEven($items, $limit);
+				$picked = $highlights === 1
+					? Highlights::pick($items, $this->cfg()->getFavorites($uid), min($limit, 36))
+					: SlidesBuilder::sampleEven($items, $limit);
 				if ($shuffle === 1) {
 					shuffle($picked);
 				}
@@ -244,6 +247,7 @@ class ApiController extends Controller {
 				$this->clearLoginFailures($uid);
 				return new JSONResponse([
 					'mode' => 'real',
+					'highlights' => $highlights === 1,
 					'title' => 'Timeline Synology' . $this->periodLabel($year, $month),
 					'slides' => $built['slides'],
 					'stats' => $built['stats'],
@@ -251,6 +255,8 @@ class ApiController extends Controller {
 						'id' => $i['id'],
 						'label' => $i['filename'],
 						'date' => date('j/n/Y', $i['time']),
+						'why' => $i['why'] ?? [],
+						'score' => $i['score'] ?? 0,
 						'thumb' => $this->urls->linkToRoute('fotofilm.api.thumb',
 							['id' => $i['id'], 'ck' => $i['cache_key'], 'size' => 'm']),
 						'full' => $this->urls->linkToRoute('fotofilm.api.thumb',
@@ -261,7 +267,7 @@ class ApiController extends Controller {
 			$albums = array_values(array_filter($client->albums(), fn ($a) => $a['type'] === 'normal'));
 			$this->rememberSession($uid, $client);
 			if ($albums === []) {
-				return new JSONResponse($this->demoFilm($year, $limit, 'demo:noalbums'));
+				return new JSONResponse($this->demoFilm($year, $limit, 'demo:noalbums', $highlights));
 			}
 			$chosen = null;
 			foreach ($albums as $a) {
@@ -277,7 +283,9 @@ class ApiController extends Controller {
 			$total = ($month > 0 || $favorites === 1)
 				? count($items)
 				: ($chosen['item_count'] > 0 ? $chosen['item_count'] : count($items));
-			$picked = SlidesBuilder::sampleEven($items, $limit);
+			$picked = $highlights === 1
+				? Highlights::pick($items, $this->cfg()->getFavorites($uid), min($limit, 36))
+				: SlidesBuilder::sampleEven($items, $limit);
 			$built = SlidesBuilder::build($picked, function (array $it): string {
 				return $this->urls->linkToRoute('fotofilm.api.thumb',
 					['id' => $it['id'], 'ck' => $it['cache_key'], 'size' => 'xl']);
@@ -285,13 +293,16 @@ class ApiController extends Controller {
 			$this->clearLoginFailures($uid);
 			return new JSONResponse([
 				'mode' => 'real',
-				'title' => trim($chosen['name'] . $this->periodLabel($year, $month)),
+				'highlights' => $highlights === 1,
+				'title' => trim($chosen['name'] . $this->periodLabel($year, $month)) . ($highlights === 1 ? ' ✨' : ''),
 				'slides' => $built['slides'],
 				'stats' => $built['stats'],
 				'photos' => array_map(fn ($i) => [
 					'id' => $i['id'],
 					'label' => $i['filename'],
 					'date' => date('j/n/Y', $i['time']),
+					'why' => $i['why'] ?? [],
+					'score' => $i['score'] ?? 0,
 					'thumb' => $this->urls->linkToRoute('fotofilm.api.thumb',
 						['id' => $i['id'], 'ck' => $i['cache_key'], 'size' => 'm']),
 					'full' => $this->urls->linkToRoute('fotofilm.api.thumb',
@@ -301,7 +312,7 @@ class ApiController extends Controller {
 		} catch (\Throwable $e) {
 			$this->noteLoginFailure($uid, $e);
 			$this->logger->warning('FotoFilm: film non creato dal NAS', ['exception' => $e]);
-			$r = $this->demoFilm($year, $limit, 'demo:error');
+			$r = $this->demoFilm($year, $limit, 'demo:error', $highlights);
 			$r['message'] = 'NAS non raggiungibile: ' . $this->short($e->getMessage());
 			return new JSONResponse($r);
 		}
@@ -600,7 +611,7 @@ class ApiController extends Controller {
 		$mapDemo = function (array $i): array {
 			$n = $i['id'] > 100 ? $i['id'] - 100 : $i['id'];
 			$url = $this->urls->linkToRoute('fotofilm.page.demoImage', ['n' => $n]);
-			return ['id' => $i['id'], 'label' => $i['filename'], 'date' => date('j/n/Y', $i['time']),
+			return ['id' => $i['id'], 'why' => $i['why'] ?? [], 'score' => $i['score'] ?? 0, 'label' => $i['filename'], 'date' => date('j/n/Y', $i['time']),
 				'thumb' => $url, 'full' => $url, 'width' => 0, 'height' => 0];
 		};
 		if (!$this->cfg()->configured($uid)) {
@@ -668,23 +679,26 @@ class ApiController extends Controller {
 	}
 
 	/** @return array<string,mixed> */
-	private function demoFilm(int $year, int $limit, string $mode): array {
+	private function demoFilm(int $year, int $limit, string $mode, int $highlights = 0): array {
 		$y = $year > 0 ? $year : (int)date('Y');
 		$items = $this->demoItems($y);
-		$picked = SlidesBuilder::sampleEven($items, $limit);
+		$picked = $highlights === 1
+			? Highlights::pick($items, [], min($limit, 36))
+			: SlidesBuilder::sampleEven($items, $limit);
 		$built = SlidesBuilder::build($picked, function (array $it): string {
 			$n = $it['id'] > 100 ? $it['id'] - 100 : $it['id'];
 			return $this->urls->linkToRoute('fotofilm.page.demoImage', ['n' => $n]);
 		}, 2244);
 		return [
 			'mode' => $mode,
+			'highlights' => $highlights === 1,
 			'title' => 'Il nostro ' . $y . ' in film (demo)',
 			'slides' => $built['slides'],
 			'stats' => $built['stats'],
 			'photos' => array_map(function (array $i): array {
 				$n = $i['id'] > 100 ? $i['id'] - 100 : $i['id'];
 				$url = $this->urls->linkToRoute('fotofilm.page.demoImage', ['n' => $n]);
-				return ['id' => $i['id'], 'label' => $i['filename'],
+				return ['id' => $i['id'], 'why' => $i['why'] ?? [], 'score' => $i['score'] ?? 0, 'label' => $i['filename'],
 					'date' => date('j/n/Y', $i['time']), 'thumb' => $url, 'full' => $url];
 			}, $picked),
 		];

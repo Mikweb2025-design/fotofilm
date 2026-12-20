@@ -32,6 +32,7 @@ Util::addStyle('fotofilm', 'fotofilm');
 				<select id="ff-month"><option value="0">Tutti i mesi</option></select>
 			</label>
 			<button id="ff-play" class="primary ff-playbtn">▶ Guarda il film</button>
+			<button id="ff-play-hl" class="ff-ghostbtn" title="Montaggio automatico dei momenti migliori dell’anno">✨ Momenti salienti</button>
 			<button id="ff-settings-toggle" class="ff-ghostbtn">⚙️ Synology</button>
 		</div>
 

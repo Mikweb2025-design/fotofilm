@@ -210,7 +210,9 @@
 				c.className = 'ff-caption';
 				c.innerHTML = '<div class="d"></div><div class="l"></div>';
 				c.children[0].textContent = s.caption || '';
-				c.children[1].textContent = s.label || '';
+				var whyMap = { favorite: '★ preferita', event: '✦ giorno intenso', rare_day: 'unico scatto del giorno', detail: '✦ alta definizione' };
+				var whyTxt = (s.why || []).map(function (w) { return whyMap[w] || w; }).join(' · ');
+				c.children[1].textContent = (s.label || '') + (whyTxt ? '  ·  ' + whyTxt : '');
 				d.appendChild(c);
 			} else if (s.type === 'chapter') {
 				d.classList.add('ff-chapter');
@@ -526,7 +528,7 @@
 		if (h.get('fav') === '1') { $('ff-favonly').checked = true; }
 		if (h.get('limit') && $('ff-limit').querySelector('option[value="' + h.get('limit') + '"]')) { $('ff-limit').value = h.get('limit'); }
 		if (h.get('shuffle') === '1') { $('ff-shuffle').checked = true; }
-		if (h.get('autoplay') === '1') { setTimeout(function () { $('ff-play').click(); }, 400); }
+		if (h.get('autoplay') === '1') { setTimeout(function () { $(h.get('highlights') === '1' ? 'ff-play-hl' : 'ff-play').click(); }, 400); }
 	}
 
 	$('ff-exit').addEventListener('click', function (e) { e.stopPropagation(); closePlayer(); });
@@ -806,16 +808,21 @@
 	}
 
 	/* ---------------- play ---------------- */
+	var playHighlights = false;
+	$('ff-play-hl').addEventListener('click', function () { playHighlights = true; $('ff-play').click(); });
 	$('ff-play').addEventListener('click', function () {
 		var btn = this;
 		btn.disabled = true;
 		readControls();
+		var hl = playHighlights ? 1 : 0;
+		playHighlights = false;
 		var q = 'api/film?album=' + encodeURIComponent($('ff-album').value)
 			+ '&year=' + encodeURIComponent($('ff-year').value)
 			+ '&month=' + encodeURIComponent($('ff-month').value)
 			+ '&favorites=' + ($('ff-favonly').checked ? 1 : 0)
 			+ '&limit=' + encodeURIComponent(PSET.limit)
-			+ '&shuffle=' + (PSET.shuffle ? 1 : 0);
+			+ '&shuffle=' + (PSET.shuffle ? 1 : 0)
+			+ '&highlights=' + hl;
 		api(q).then(function (r) {
 			renderGrid(r.photos, r.title);
 			renderStats(r.stats);
